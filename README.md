@@ -1,0 +1,32 @@
+# Cleartrip Together
+
+A design concept for the Razorpay Design Builder assignment: an AI group travel agent inside the Cleartrip mobile app. **It is not made by or connected to Cleartrip.** Prices, availability, hotel confirmations and friends' replies are sample data.
+
+## Try it
+
+On a computer you see two phones: Aarav, who plans, and a friend, who follows along. On a phone, switch between them at the top.
+
+1. Aarav: **Plan a group trip**, use the example, then **Share with friends**.
+2. Zoya: add ₹9,000 as the limit. Pick dates on Aarav's phone, then find places and compare plans.
+3. Swap, lock or remove anything, or type a request such as "make it cheaper".
+4. **Review and book.** Kabir drops out, and later the stay sells out during booking.
+
+**Start again** resets the demo. On a computer, **Make the next search fail** shows the error state.
+
+## How it works
+
+- `src/engine/engine.ts`: costs, limits, search for the least disruptive fix, diffs, itinerary. Every total is calculated from one trip record.
+- `src/engine/intent.ts`: reads typed requests with rules. There is no language model.
+- `src/engine/data.ts`: the sample dataset, with sources for the facts that have one.
+- `src/store.ts`: one shared trip, saved in the browser and synced between tabs of the same browser. There is no server, so it does not sync between devices.
+- `src/coordinator.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
+
+Photos: add `public/photos/<place id>.jpg` (for example `reiek.jpg`) to replace an illustration.
+
+## Run and deploy
+
+`npm install`, then `npm run dev`. `npm test` runs the engine tests. Pushing to `main` deploys to GitHub Pages once Pages is set to "GitHub Actions" in the repository settings.
+
+## Limits
+
+One route (Guwahati to Aizawl), two sets of dates and groups of 4 to 8. Weather, road conditions and Sunday access to places are not checked.

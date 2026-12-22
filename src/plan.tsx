@@ -1,0 +1,198 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { ArrowLeft, ArrowUp, BedDouble, Car, Check, ChevronRight, CircleAlert, EyeOff, LoaderCircle, Lock, LockOpen, Phone, TrainFront, X } from 'lucide-react'
+import { CARS, DATES, PLACES, STAYS, TRAINS } from './engine/data'
+import { active, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, roomText, rupees, swapStay, swapTrain, togglePlace } from './engine/engine'
+import { ask, type Answer } from './engine/intent'
+import type { Member, Piece, PlaceId, Proposal, StayId, TrainId } from './engine/types'
+import { commit, log, patchMember, setTrip, useTrip } from './store'
+import { Avatar, Delta, MapSketch, Money, Sheet } from './ui'
+
+type Tab = 'plan' | 'costs' | 'friends' | 'updates'
+
+export function ProposalBody({ p }: { p: Proposal }) {
+  return (
+    <>
+      <div className="price-move"><span className="old">{rupees(p.before)}</span><span aria-hidden="true">→</span><b>{rupees(p.after)}</b><span className="muted">each</span><Delta value={p.after - p.before} /></div>
+      {p.reason && <p className="why"><span>Why</span>{p.reason}</p>}
+      <ul className="diff">{p.changed.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div><s>{r.before}</s><b>{r.after}</b></div></li>)}</ul>
+      <p className="same"><b>Stays the same:</b> {p.unchanged.join(' · ')}</p>
+      {p.gap > 0 && <p className="note bad"><CircleAlert size={17} /> This is {rupees(p.gap)} over one traveller's limit.</p>}
+    </>
+  )
+}
+
+export function ProposalSheet({ p, by, onClose }: { p: Proposal; by: string; onClose: () => void }) {
+  if (p.blockedByLock)
+    return (
+      <Sheet title={`You locked ${p.blockedByLock}`} onClose={onClose} footer={<button className="btn" onClick={onClose}>Keep it locked</button>}>
+        <p>Locked parts stay put, even when I look for savings. Unlock it on the plan first if you want to change it.</p>
+      </Sheet>
+    )
+  return (
+    <Sheet title={p.title} onClose={onClose} footer={<div className="row"><button className="btn ghost" onClick={onClose}>Not now</button><button className="btn grow" onClick={() => { commit(p, by); onClose() }}>Apply change</button></div>}>
+      <ProposalBody p={p} />
+      <p className="hint">Friends will be asked to confirm again.</p>
+    </Sheet>
+  )
+}
+
+const StayCheck = ({ id, rechecking }: { id: StayId; rechecking?: boolean }) => {
+  const s = STAYS[id]
+  if (rechecking) return <span className="check-status listed" role="status"><LoaderCircle size={14} className="spin" />Asking about the new rooms</span>
+  return <span className={'check-status ' + s.check}>{s.check === 'confirmed' ? <Check size={14} /> : s.check === 'listed' ? <CircleAlert size={14} /> : <Phone size={14} />}{s.checkText}</span>
+}
+
+export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: { viewer: Member; onBack?: () => void; footer: ReactNode; onEditDetails?: () => void; onLeave?: (id: string) => void }) {
+  const t = useTrip()
+  const [tab, setTab] = useState<Tab>('plan')
+  const [proposal, setProposal] = useState<Proposal | null>(null)
+  const [sheet, setSheet] = useState<'stay' | 'train' | 'gap' | null>(null)
+  const canEdit = viewer.role !== 'viewer' && t.stage !== 'booked'
+  const c = costs(t)
+  const gap = gapOf(t)
+  const news = viewer.role === 'coordinator' ? [] : t.feed.filter((f) => f.version > viewer.seenVersion && f.pieces.length > 0 && f.who !== viewer.name)
+  const fresh = new Set(news.flatMap((f) => f.pieces))
+  const waitingHelp = t.members.filter((m) => m.asksToHelp && m.role === 'viewer')
+  const isLocked = (p: Piece) => t.locks.includes(p)
+  const lock = (p: Piece) => setTrip((x) => ({ ...x, locks: isLocked(p) ? x.locks.filter((l) => l !== p) : [...x.locks, p] }))
+
+  // First look at the plan is not a "change".
+  useEffect(() => { if (viewer.seenVersion === 0) setTrip((x) => patchMember(x, viewer.id, { seenVersion: x.version })) }, [viewer.id, viewer.seenVersion])
+
+  const LockBtn = ({ p, name }: { p: Piece; name: string }) => canEdit ? (
+    <button className={'icon-btn small ' + (isLocked(p) ? 'locked' : '')} aria-pressed={isLocked(p)} aria-label={`${isLocked(p) ? 'Unlock' : 'Lock'} ${name}`} onClick={() => lock(p)}>{isLocked(p) ? <Lock size={16} /> : <LockOpen size={16} />}</button>
+  ) : isLocked(p) ? <Lock size={14} className="muted" aria-label="Locked" /> : null
+
+  return (
+    <div className="screen plan">
+      <header className="plan-head">
+        <div className="bar">
+          {onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}
+          <div className="grow"><h1>Aizawl</h1><p>{DATES[t.date ?? 'feb'].short} · {active(t).length} friends · {t.planName}</p></div>
+          {viewer.role !== 'coordinator' && <span className="kicker live"><i /> Live</span>}
+        </div>
+        <div className="price-row"><div><strong><Money value={c.each} /></strong> each</div><span className="muted"><Money value={c.total} /> in total</span></div>
+        {gap > 0
+          ? <button className="limit bad" onClick={() => canEdit && setSheet('gap')}><CircleAlert size={16} /><span className="grow">{rupees(gap)} over one traveller's limit</span>{canEdit && <b>Fix</b>}</button>
+          : <p className="limit good"><Check size={16} /> Within everyone's limit</p>}
+        <div className="tabs" role="tablist">
+          {(['plan', 'costs', 'friends', 'updates'] as Tab[]).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x[0].toUpperCase() + x.slice(1)}{x === 'friends' && waitingHelp.length > 0 && viewer.role === 'coordinator' && <i className="dot" aria-label="New request" />}</button>)}
+        </div>
+      </header>
+
+      <div className="scroll">
+        {news.length > 0 && (
+          <div className="news" role="status"><div className="grow"><b>{news.length === 1 ? '1 change' : `${news.length} changes`} since you last looked</b>{news.slice(0, 3).map((f) => <p key={f.id}>{f.who} {f.text}{f.delta ? <> <Delta value={f.delta} /></> : null}</p>)}</div>
+            <button className="link" onClick={() => setTrip((x) => patchMember(x, viewer.id, { seenVersion: x.version }))}>Got it</button></div>
+        )}
+
+        {tab === 'plan' && <>
+          <section className="pieces">
+            <div className={'piece ' + (fresh.has('train') ? 'fresh' : '')}><TrainFront size={22} /><div className="grow"><b>Night train, both ways</b><p>{TRAINS[t.train].name} · 7:00 pm to 8:30 am{t.booking.train === 'held' ? ' · Seats held' : ''}</p></div>
+              <LockBtn p="train" name="train" />{canEdit && t.booking.train !== 'held' && <button className="link" onClick={() => setSheet('train')}>Swap</button>}</div>
+            <div className={'piece ' + (fresh.has('stay') ? 'fresh' : '')}><BedDouble size={22} /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{STAYS[t.stay].area} · {roomText(t.rooms)}</p><StayCheck id={t.stay} rechecking={t.rechecking} /></div>
+              <LockBtn p="stay" name="stay" />{canEdit && <button className="link" onClick={() => setSheet('stay')}>Swap</button>}</div>
+            <div className={'piece ' + (fresh.has('car') ? 'fresh' : '')}><Car size={22} /><div className="grow"><b>{CARS[t.car].name} with driver</b><p>Arranged on arrival · about {driveHours(t)} hours of driving</p></div><LockBtn p="car" name="car" /></div>
+          </section>
+          <MapSketch places={t.places} />
+          {itinerary(t).map((d, i) => (
+            <section className="day" key={d.day}><h2>{d.title}<span>{d.day}</span></h2>
+              <ol>{d.slots.map((s) => (
+                <li key={s.time + s.text} className={s.place && fresh.has(s.place) ? 'fresh' : ''}>
+                  <time>{s.time}</time><div className="grow"><b>{s.text}</b>{s.note && <p>{s.note}</p>}</div>
+                  {s.place && <LockBtn p={s.place} name={s.text} />}
+                  {s.place && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(togglePlace(t, s.place as PlaceId))}><X size={16} /></button>}
+                </li>))}</ol>
+              {i === 2 && canEdit && (['reiek', 'hmuifang', 'vantawng'] as PlaceId[]).some((p) => !t.places.includes(p)) && <div className="chips">
+                {(Object.keys(PLACES) as PlaceId[]).filter((p) => !t.places.includes(p)).map((p) => <button key={p} className="chip" onClick={() => setProposal(togglePlace(t, p))}>Add {PLACES[p].name}</button>)}</div>}
+            </section>
+          ))}
+        </>}
+
+        {tab === 'costs' && <section className="costs">
+          {([['Book on Cleartrip', true], ['Pay on the trip (estimates)', false]] as const).map(([title, b]) => (
+            <div key={title}><h2>{title}<span>{rupees(c.lines.filter((l) => l.bookable === b).reduce((a, l) => a + l.total, 0))}</span></h2>
+              <ul>{c.lines.filter((l) => l.bookable === b).map((l) => <li key={l.key} className={fresh.has(l.key) ? 'fresh' : ''}><div className="grow"><b>{l.label}</b><p>{l.detail}{l.shared ? ` · shared by ${active(t).length}` : ''}</p></div><b><Money value={l.total} /></b></li>)}</ul></div>
+          ))}
+          <p className="hint">Sample prices. Shared costs are split equally, so they rise for everyone if someone leaves.</p>
+        </section>}
+
+        {tab === 'friends' && <section className="friends">
+          {waitingHelp.length > 0 && viewer.role === 'coordinator' && waitingHelp.map((m) => (
+            <div className="card ask-help" key={m.id}><p><b>{m.name} wants to help plan.</b> They could swap, add and remove things. Every change shows up here with their name.</p>
+              <div className="row"><button className="btn ghost" onClick={() => setTrip((x) => patchMember(x, m.id, { asksToHelp: false }))}>Not now</button><button className="btn grow" onClick={() => setTrip((x) => log(patchMember(x, m.id, { role: 'helper', asksToHelp: false }), 'Aarav', `let ${m.name} help plan`))}>Let {m.name} edit</button></div></div>))}
+          <ul>{t.members.map((m) => {
+            const inn = m.approvedVersion >= t.version
+            return <li key={m.id} className={m.status === 'left' ? 'gone' : ''}><Avatar name={m.name} dim={m.status === 'left'} /><div className="grow"><b>{m.name}{m.id === viewer.id ? ' (you)' : ''}</b><p>{m.role === 'coordinator' ? 'Planning the trip' : m.status === 'left' ? "Can't make it" : m.role === 'helper' ? 'Helping plan' : m.responded ? m.food === 'No preference' ? 'Details added' : m.food : 'No details yet'}</p></div>
+              {m.status === 'in' && m.role !== 'coordinator' && <span className={'tag ' + (inn ? 'ok' : '')}>{inn ? <><Check size={13} /> In</> : m.approvedVersion > 0 ? 'Plan changed' : 'Not confirmed'}</span>}
+              {viewer.role === 'coordinator' && canEdit && m.role === 'helper' && <button className="link" onClick={() => setTrip((x) => log(patchMember(x, m.id, { role: 'viewer' }), 'Aarav', `took back editing from ${m.name}`))}>Stop editing</button>}</li>
+          })}</ul>
+          <p className="hint"><EyeOff size={14} /> Limits are private. You only see when the plan goes over one.</p>
+          {onEditDetails && <button className="btn ghost" onClick={onEditDetails}>Change my details</button>}
+        </section>}
+
+        {tab === 'updates' && <section>
+          {t.feed.length === 0 ? <p className="muted pad">Nothing has changed yet.</p> : <ul className="feed long">{t.feed.map((f) => <li key={f.id} className="feed-in"><div className="grow"><b>{f.who}</b> {f.text}</div>{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>}
+        </section>}
+      </div>
+
+      <div className="dock">
+        {canEdit && <AskBar by={viewer.name} onProposal={setProposal} onLeave={onLeave} />}
+        {footer}
+      </div>
+
+      {sheet === 'stay' && <Sheet title="Swap the stay" onClose={() => setSheet(null)}>
+        <div className="stack">{(Object.keys(STAYS) as StayId[]).map((s) => {
+          const p = swapStay(t, s), st = STAYS[s], now = s === t.stay, sold = t.soldOut.includes(s), small = !fitRooms(s, active(t).length)
+          return <button key={s} className="option" disabled={now || sold || small} onClick={() => { setSheet(null); setProposal(p) }}>
+            <div className="grow"><b>{st.name}</b><p>{st.area} · {st.perks.join(' · ')}</p><StayCheck id={s} />{!st.bookable && <p className="err">Can't be booked on Cleartrip</p>}</div>
+            <div className="right">{now ? 'Your pick' : sold ? 'Sold out' : small ? 'Too small' : <Delta value={p.after - p.before} />}{!now && !sold && <ChevronRight size={18} />}</div></button>
+        })}</div></Sheet>}
+
+      {sheet === 'train' && <Sheet title="Swap the train class" onClose={() => setSheet(null)}>
+        <div className="stack">{(Object.keys(TRAINS) as TrainId[]).map((s) => {
+          const p = swapTrain(t, s), now = s === t.train
+          return <button key={s} className="option" disabled={now} onClick={() => { setSheet(null); setProposal(p) }}><div className="grow"><b>{TRAINS[s].name}</b><p>{TRAINS[s].note}</p></div><div className="right">{now ? 'Your pick' : <><Delta value={p.after - p.before} /><ChevronRight size={18} /></>}</div></button>
+        })}<p className="hint">I left out flights. A sample return fare of ₹9,400 would break a limit before adding a stay.</p></div></Sheet>}
+
+      {sheet === 'gap' && <GapSheet onClose={() => setSheet(null)} onPick={(p) => { setSheet(null); setProposal(p) }} />}
+      {proposal && <ProposalSheet p={proposal} by={viewer.name} onClose={() => setProposal(null)} />}
+    </div>
+  )
+}
+
+export function GapSheet({ onClose, onPick }: { onClose: () => void; onPick: (p: Proposal) => void }) {
+  const t = useTrip()
+  const { within, closest } = findOptions(t)
+  const gap = gapOf(t)
+  return (
+    <Sheet title={within.length ? `Bring it down by ${rupees(gap)}` : 'Nothing fits every limit'} onClose={onClose}>
+      {within.length ? <p>These keep everyone within their limit. The first one changes the least.</p>
+        : <p>One traveller's limit is lower than anything I can build. The closest is <b>{rupees(closest.after)} each</b>, still {rupees(closest.gap)} over. You could take it and talk to the group, or unlock something.</p>}
+      <div className="stack">{(within.length ? within : [closest]).map((p, i) => (
+        <button key={i} className="option" onClick={() => onPick({ ...p, reason: within.length ? 'Brings everyone back within their limit.' : 'The closest I can get to every limit.', feedText: 'brought the cost down' })}>
+          <div className="grow">{i === 0 && within.length > 0 && <span className="suggested">Suggested</span>}<b>{p.title}</b><p>{rupees(p.after)} each</p></div><div className="right"><Delta value={p.after - p.before} /><ChevronRight size={18} /></div></button>))}</div>
+    </Sheet>
+  )
+}
+
+function AskBar({ by, onProposal, onLeave }: { by: string; onProposal: (p: Proposal) => void; onLeave?: (id: string) => void }) {
+  const t = useTrip()
+  const [text, setText] = useState('')
+  const [answer, setAnswer] = useState<(Answer & { q: string }) | null>(null)
+  const run = (q: string) => {
+    if (!q.trim()) return
+    const a = ask(t, q)
+    setText('')
+    if (a.leave) { if (onLeave) { setAnswer(null); onLeave(a.leave) } else setAnswer({ q, text: 'Only Aarav can take someone off the trip.' }); return }
+    setAnswer({ ...a, q })
+  }
+  return (
+    <div className="ask">
+      {answer && <div className="answer" role="status"><button className="icon-btn small" aria-label="Dismiss" onClick={() => setAnswer(null)}><X size={16} /></button><p className="q">{answer.q}</p><p>{answer.text}</p>
+        {answer.proposal && <button className="btn small" onClick={() => { onProposal(answer.proposal!); setAnswer(null) }}>See the change <Delta value={answer.proposal.after - answer.proposal.before} /></button>}
+        {answer.chips && <div className="chips">{answer.chips.map((x) => <button key={x} className="chip" onClick={() => run(x)}>{x}</button>)}</div>}</div>}
+      <form onSubmit={(e) => { e.preventDefault(); run(text) }}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask for a change, like “make it cheaper”" aria-label={`Ask for a change as ${by}`} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
+    </div>
+  )
+}

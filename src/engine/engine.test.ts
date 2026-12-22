@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest'
+import { active, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
+import { ask, understand } from './intent'
+import { STARTER } from './data'
+
+const base = () => {
+  const t = newTrip(6)
+  t.date = 'feb'
+  t.members.find((m) => m.id === 'zoya')!.limit = 9000
+  return planFor(t, 'Scenic Escape')
+}
+
+describe('fixture from PROJECT_CONTEXT.md', () => {
+  it('starts at ₹8,500 each, ₹51,000 in total', () => {
+    expect(costs(base())).toMatchObject({ each: 8500, total: 51000 })
+  })
+  it('Explore More breaks the limit by ₹600', () => {
+    const t = planFor(base(), 'Explore More')
+    expect(costs(t)).toMatchObject({ each: 9600, total: 57600 })
+    expect(gapOf(t)).toBe(600)
+    expect(driveHours(t)).toBeGreaterThan(driveHours(base()))
+  })
+  it('one person leaving costs everyone else more until it is repaired', () => {
+    const left = without(base(), 'kabir')
+    expect(costs(left)).toMatchObject({ each: 9300, total: 46500 })
+    expect(gapOf(left)).toBe(300)
+    const fix = findOptions(left).within[0]
+    expect(costs(fix.next)).toMatchObject({ each: 8100, total: 40500 })
+    expect(fits(fix.next)).toBe(true)
+    expect(fix.next.stay).toBe('hillcrest')
+    expect(fix.next.train).toBe('ac3')
+    expect(fix.next.places).toEqual(left.places)
+  })
+})
+
+describe('rules', () => {
+  it('does not touch locked parts', () => {
+    const left = { ...without(base(), 'kabir'), locks: ['stay' as const, 'car' as const, 'reiek' as const] }
+    for (const p of findOptions(left).within) {
+      expect(p.next.rooms).toEqual(left.rooms)
+      expect(p.next.car).toBe(left.car)
+      expect(p.next.places).toContain('reiek')
+    }
+    expect(swapStay(left, 'tlangview').blockedByLock).toBeTruthy()
+  })
+  it('recovers when the stay sells out, within the limit and with trains kept', () => {
+    const five = findOptions(without(base(), 'kabir')).within[0].next
+    const sold = { ...five, soldOut: ['hillcrest' as const], booking: { train: 'held' as const, stay: 'none' as const } }
+    const fix = findOptions(sold).within[0]
+    expect(fix.next.stay).toBe('tlangview')
+    expect(fix.after).toBe(8820)
+    expect(fix.next.train).toBe('ac3')
+  })
+  it('reports the closest option when nothing fits', () => {
+    const { within, closest } = findOptions(base(), 5000)
+    expect(within).toHaveLength(0)
+    expect(closest.after).toBeGreaterThan(5000)
+  })
+  it('blocks booking until limits and confirmations are settled', () => {
+    const t = base()
+    expect(readyToBook(t)).toMatch(/Waiting/)
+    t.members.forEach((m) => (m.approvedVersion = 1))
+    expect(allConfirmed(t)).toBe(true)
+    expect(readyToBook(t)).toBeNull()
+    expect(readyToBook(planFor(t, 'Explore More'))).toMatch(/limit/)
+  })
+  it('totals always equal the sum of the lines, for every group size', () => {
+    for (let n = 4; n <= 8; n++) {
+      const t = planFor(newTrip(n), 'Explore More')
+      expect(active(t)).toHaveLength(n)
+      expect(fits(t)).toBe(true)
+      expect(costs(t).total).toBe(costs(t).lines.reduce((a, l) => a + l.total, 0))
+    }
+  })
+  it('resizes rooms and car when the group size is corrected before planning', () => {
+    const t = planFor({ ...newTrip(6), members: makeMembers(5) }, 'Scenic Escape')
+    expect(costs(t).each).toBe(8100)
+  })
+  it('keeps both changes when two people edit at once', () => {
+    const t = base()
+    const mine = togglePlace(t, 'reiek')
+    const now = merge(t, swapTrain(t, 'sleeper'))
+    const both = merge(now, mine)
+    expect(both.train).toBe('sleeper')
+    expect(both.places).not.toContain('reiek')
+  })
+  it('adding and removing a place returns to the same cost', () => {
+    const t = base()
+    expect(costs(togglePlace(togglePlace(t, 'hmuifang').next, 'hmuifang').next).each).toBe(8500)
+  })
+})
+
+describe('understanding text', () => {
+  it('reads the starter prompt', () => {
+    expect(understand(STARTER)).toMatchObject({ size: 6, days: 3, destination: 'Aizawl', origin: 'Guwahati', pace: 'relaxed' })
+  })
+  it('handles short requests', () => {
+    expect(ask(base(), 'Kabir can\'t come').leave).toBe('kabir')
+    expect(ask(base(), 'skip reiek').proposal!.next.places).not.toContain('reiek')
+    expect(ask(base(), 'keep it under 8000').proposal!.after).toBeLessThanOrEqual(8000)
+    expect(ask(base(), 'under 4000').text).toMatch(/can't reach/)
+    expect(ask(base(), 'book me a yacht').chips).toBeTruthy()
+  })
+})
