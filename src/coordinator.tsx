@@ -112,8 +112,8 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
     later(900, () => { setThinking(false); setTrip((x) => ({ ...x, members: makeMembers(size).map((m, i) => (i === 0 && u.limit ? { ...m, limit: u.limit } : m)), pace: u.pace, chatStep: 'understood' })) })
   }
   const share = () => { setSheet(null); setTrip((x) => log({ ...x, chatStep: 'replies' }, 'Aarav', 'shared the trip')); simulateReplies() }
-  const count = (d: DateId) => active(t).filter((m) => m.freeDates.includes(d)).length
-  const cant = (d: DateId) => active(t).filter((m) => !m.freeDates.includes(d)).map((m) => m.name)
+  const count = (d: DateId) => active(t).filter((m) => m.responded && m.freeDates.includes(d)).length
+  const cant = (d: DateId) => active(t).filter((m) => m.responded && !m.freeDates.includes(d)).map((m) => m.name)
   const pick = (d: DateId) => setTrip((x) => log({ ...x, date: d, chatStep: 'dated' }, 'Aarav', `picked ${DATES[d].short}`))
   const best: DateId = count('jan') > count('feb') ? 'jan' : 'feb'
 
