@@ -164,7 +164,7 @@ function refit(t: Trip, stay: StayId = t.stay): Partial<Trip> | null {
  * then the lowest cost. Resizing rooms and car counts as no disruption: the stay, trains and
  * places stay as people agreed them.
  */
-export function findOptions(t: Trip, target = lowestLimit(t)): { within: Proposal[]; closest: Proposal } {
+export function findOptions(t: Trip, target = lowestLimit(t)): { within: Proposal[]; closest: Proposal; tried: number } {
   const locked = (p: string) => (t.locks as string[]).includes(p)
   const stays = (Object.keys(STAYS) as StayId[]).filter((s) => !t.soldOut.includes(s) && STAYS[s].bookable && (s === t.stay || !locked('stay')))
   const trains: TrainId[] = locked('train') || t.booking.train === 'held' ? [t.train] : ['ac3', 'sleeper']
@@ -189,7 +189,7 @@ export function findOptions(t: Trip, target = lowestLimit(t)): { within: Proposa
   }
   const ok = found.filter((f) => f.p.after <= target).sort((a, b) => a.pain - b.pain || a.p.after - b.p.after)
   const closest = [...found].sort((a, b) => a.p.after - b.p.after)[0].p
-  return { within: ok.slice(0, 3).map((f) => f.p), closest }
+  return { within: ok.slice(0, 3).map((f) => f.p), closest, tried: found.length }
 }
 
 /** Apply only what a proposal changes to the latest trip, so edits made meanwhile survive. */

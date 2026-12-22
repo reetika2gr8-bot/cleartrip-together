@@ -3,10 +3,11 @@ import { ArrowLeft, ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, Circl
 import { CARS, DATES, PLACES, SET_ASIDE, STARTER, STAYS } from './engine/data'
 import { active, allConfirmed, costs, driveHours, findOptions, gapOf, makeMembers, planFor, readyToBook, roomText, rupees, without } from './engine/engine'
 import { understand } from './engine/intent'
-import type { DateId, PlaceId, Proposal, Trip } from './engine/types'
+import type { AgentState, DateId, PlaceId, Proposal, Trip } from './engine/types'
+import { AgentMark, AgentStrip, ReadText, Trail, Worked, useSteps, type Step } from './agent'
 import { PlanScreen, ProposalBody } from './plan'
-import { askToConfirm, commit, confirmPlan, later, log, reply, setTrip, simulateReplies, useTrip } from './store'
-import { Avatar, Delta, MapSketch, Money, Photo, Scene, Sheet } from './ui'
+import { AGENT, agentLog, askToConfirm, commit, confirmPlan, later, log, reply, setTrip, simulateReplies, useTrip } from './store'
+import { Avatar, FeedWho, MapSketch, Money, Photo, Scene, Sheet, Delta } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 
@@ -53,7 +54,7 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
   const nope = () => { setToast('Not part of this concept'); window.setTimeout(() => setToast(''), 1600) }
   const started = t.stage !== 'home'
   const resume = started && (
-    <button className="card resume" onClick={onOpen}><Scene kind="peak" /><div className="grow"><b>Aizawl with {active(t).length - 1} friends</b><p>{t.stage === 'booked' ? 'Booked (simulated)' : t.planName ? `${t.planName} · ${rupees(costs(t).each)} each` : 'Picking up where you left off'}</p></div><ChevronRight size={20} /></button>
+    <button className="card resume" onClick={onOpen}><Scene kind="peak" /><div className="grow"><b>Aizawl with {active(t).length - 1} friends</b><p>{t.stage === 'booked' ? 'Booked (simulated)' : t.planName ? `${t.planName} · ${rupees(costs(t).each)} each` : 'Picking up where you left off'}</p>{t.work && t.stage !== 'booked' && <p className="resume-agent"><AgentMark size={16} state={t.work.state} /> {t.work.text}</p>}</div><ChevronRight size={20} /></button>
   )
   return (
     <div className="screen home">
@@ -62,8 +63,7 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
           <div className="brand"><svg width="21" height="21" viewBox="0 0 21 21" aria-hidden="true"><rect width="21" height="21" rx="5" fill="#FF501B" /><path d="M5.500 10.500l3.600 3.700 6.600-8" stroke="#fff" strokeWidth="2.600" fill="none" /></svg><span>cleartrip</span><i className="coins"><Zap size={13} fill="#fff" /> 0</i></div>
           <div className="tiles two">{['Hotels', 'Flights'].map((n) => <button key={n} className="tile" onClick={nope}><TileArt name={n} /><b>{n}</b></button>)}</div>
           <div className="tiles three">{['Trains', 'Buses', 'Holidays'].map((n) => <button key={n} className="tile" onClick={nope}><TileArt name={n} /><b>{n}</b></button>)}</div>
-          <button className="group-card" onClick={onOpen}><i className="badge">NEW</i><div className="grow"><b>{started ? 'Carry on planning' : 'Plan a group trip'}</b><p>One plan that fits everyone's dates and budget</p></div>
-            <span className="faces"><Avatar name="Aarav" /><Avatar name="Meera" /><Avatar name="Zoya" /></span></button>
+          <button className="group-card" onClick={onOpen}><i className="badge">NEW</i><div className="grow"><b>{started ? 'Carry on planning' : 'Plan a group trip'}</b><p>Tell our AI agent the idea. It plans around everyone's dates and budgets.</p><span className="group-foot"><span className="faces"><Avatar name="Aarav" /><Avatar name="Meera" /><Avatar name="Zoya" /></span><i className="link-line" /><AgentMark size={34} state="idle" /></span></div></button>
           {resume && <><h2>Your group trip</h2>{resume}</>}
           <h2>Recent searches</h2>
           <button className="recent" onClick={nope}><i>HOTELS</i><b>Goa</b><span>23 – 26 Jan 27</span></button>
@@ -79,9 +79,12 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
   )
 }
 
-const Top = ({ title, onBack, sub }: { title: string; onBack?: () => void; sub?: string }) => (
+const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () => void; sub?: string; agent: [state: AgentState, text: string, progress?: number] }) => (<>
   <header className="top">{onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}<div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div></header>
-)
+  <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />
+</>)
+
+const AiPick = () => <span className="suggested">Agent's pick</span>
 
 // ---------- 2. Conversation ----------
 
@@ -114,26 +117,34 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
   const pick = (d: DateId) => setTrip((x) => log({ ...x, date: d, chatStep: 'dated' }, 'Aarav', `picked ${DATES[d].short}`))
   const best: DateId = count('jan') > count('feb') ? 'jan' : 'feb'
 
+  const read = t.prompt ? understand(t.prompt) : null
+  const status: [AgentState, string] = thinking ? ['working', 'Reading your message']
+    : problem ? ['needs', 'I need a bit more to go on']
+    : t.chatStep === 'empty' ? ['idle', 'Ready when you are']
+    : t.chatStep === 'understood' ? ['needs', 'How should I ask everyone?']
+    : t.chatStep === 'dated' ? ['needs', 'Shall I find places now?']
+    : enough ? ['needs', 'I compared both dates. Pick one']
+    : ['working', `Collecting details, ${replied} of ${active(t).length} in`]
+
   return (
     <div className="screen">
-      <Top title="Plan a group trip" onBack={onBack} />
+      <Top title="Plan a group trip" onBack={onBack} agent={status} />
       <div className="scroll chat">
-        {!t.prompt && <div className="opener"><h2>Where are you all going?</h2><p>Say it the way you'd text a friend. Rough is fine, and you don't need a budget yet.</p>
+        {!t.prompt && <div className="opener"><h2>Where are you all going?</h2><p>Say it the way you'd text a friend. I'll do the comparing and the maths, and you make the choices.</p>
           <button className="example" onClick={() => send(STARTER)}><span>Try this example</span>{STARTER}</button></div>}
         {problem && <div className="bubble agent bad" role="alert">{problem}</div>}
-        {t.prompt && <div className="bubble me">{t.prompt}</div>}
-        {thinking && <div className="typing" role="status" aria-label="Reading your message"><i /><i /><i /></div>}
+        {t.prompt && <div className="bubble me"><ReadText text={t.prompt} /></div>}
         {t.chatStep !== 'empty' && !thinking && <>
-          <div className="agent-block"><p>Here's what I understood. Tap to correct anything.</p>
-            <div className="chips"><span className="chip fixed">Guwahati to Aizawl</span><button className="chip" onClick={() => setSheet('edit')}>{active(t).length} friends <Pencil size={13} /></button><span className="chip fixed">3 days there</span><button className="chip" onClick={() => setSheet('edit')}>{t.pace === 'relaxed' ? 'Little driving' : 'See a lot'} <Pencil size={13} /></button><span className="chip fixed">Views, sunrise, sunset, stars</span></div></div>
+          <div className="agent-block"><p>I picked these out of your message. Tap to correct anything.</p>
+            <div className="chips"><span className="chip fixed">Guwahati to Aizawl</span><button className="chip" onClick={() => setSheet('edit')}>{active(t).length} friends <Pencil size={13} /></button><span className="chip fixed">3 days there</span><button className="chip" onClick={() => setSheet('edit')}>{t.pace === 'relaxed' ? 'Little driving' : 'See a lot'} <Pencil size={13} /></button>{read?.interests.map((i) => <span key={i} className="chip fixed">{i[0].toUpperCase() + i.slice(1)}</span>)}</div>{read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}</div>
           {t.chatStep === 'understood' && <div className="agent-block"><p>I still need dates, and whether anyone has a firm limit. Want friends to add their own? They can also just watch the plan come together.</p>
             <div className="stack"><button className="btn" onClick={() => setSheet('share')}><Link2 size={17} /> Share with friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for everyone</button></div></div>}
         </>}
         {(t.chatStep === 'replies' || t.chatStep === 'dated') && <div className="agent-block"><p><b>{replied} of {active(t).length}</b> have added their details.</p>
           <ul className="replies">{active(t).map((m) => <li key={m.id} className={m.responded ? 'yes' : ''}><Avatar name={m.name} dim={!m.responded} /><span>{m.name}</span>{m.responded ? <Check size={16} /> : m.id === 'zoya' ? <button className="link" onClick={() => openFriend('zoya')}>Open Zoya's phone</button> : <small>Waiting</small>}</li>)}</ul></div>}
-        {(t.chatStep === 'dated' || (t.chatStep === 'replies' && enough)) && <div className="agent-block"><p>{cant('jan').length ? `${cant('jan').join(' and ')} can't make the January dates.` : 'Two sets of dates could work.'} The moon also matters if you want stars.</p>
+        {(t.chatStep === 'dated' || (t.chatStep === 'replies' && enough)) && <div className="agent-block"><p>{cant('jan').length ? `${cant('jan').join(' and ')} can't make the January dates.` : 'Two sets of dates could work.'} I also checked the moon, because it changes how many stars you'll see.</p>
           <div className="stack">{([best, best === 'feb' ? 'jan' : 'feb'] as DateId[]).map((d, i) => (
-            <button key={d} className={'option ' + (t.date === d ? 'picked' : '')} aria-pressed={t.date === d} onClick={() => pick(d)}><Moon size={20} fill={d === 'feb' ? 'none' : 'currentColor'} /><div className="grow">{i === 0 && <span className="suggested">Suggested</span>}<b>{DATES[d].label}</b><p>{count(d)} of {active(t).length} free · {DATES[d].moon}. {DATES[d].stars}.</p></div>{t.date === d && <Check size={20} />}</button>))}</div></div>}
+            <button key={d} className={'option ' + (t.date === d ? 'picked' : '')} aria-pressed={t.date === d} onClick={() => pick(d)}><Moon size={20} fill={d === 'feb' ? 'none' : 'currentColor'} /><div className="grow">{i === 0 && <AiPick />}<b>{DATES[d].label}</b><p>{count(d)} of {active(t).length} free · {DATES[d].moon}. {DATES[d].stars}.</p></div>{t.date === d && <Check size={20} />}</button>))}</div></div>}
         <div ref={end} />
       </div>
       <div className="dock">
@@ -173,8 +184,8 @@ function SelfAnswer({ onClose }: { onClose: () => void }) {
 function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => void }) {
   const t = useTrip()
   const d = t.date ?? 'feb'
-  const checks = [
-    ['Looking for places', 'Found 9 around Aizawl'],
+  const checks: Step[] = [
+    ['Looking for places', `Found ${Object.keys(PLACES).length + SET_ASIDE.length} around Aizawl`],
     ['Checking directions and drive times', "Reiek is west and Hmuifang is south, so they don't share a day"],
     ['Checking sun and moon', `${DATES[d].moon}. ${DATES[d].stars}`],
     ['Checking stays and trains', 'One stay confirmed rooms for your dates. The night train leaves at 7 pm'],
@@ -183,6 +194,8 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
   const [step, setStep] = useState(t.places.length ? checks.length : 0)
   const [failed, setFailed] = useState(false)
   const done = step >= checks.length
+  const total = Object.keys(PLACES).length + SET_ASIDE.length
+  useEffect(() => { if (done) agentLog(`checked ${total} places and left out ${SET_ASIDE.length}`) }, [done, total])
   useEffect(() => {
     if (done || failed) return
     const id = window.setTimeout(() => { if (step === 3 && failNext) { setFailed(true); onFailed() } else setStep(step + 1) }, 750)
@@ -192,10 +205,10 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
   const ids = Object.keys(PLACES) as PlaceId[]
   return (
     <div className="screen">
-      <Top title={done ? 'Places worth the drive' : 'Working on your trip'} onBack={() => go('chat')} sub={done ? `${t.shortlist.length} kept` : undefined} />
+      <Top title={done ? 'Places worth the drive' : 'Working on your trip'} onBack={() => go('chat')} sub={done ? `${t.shortlist.length} kept` : undefined}
+        agent={failed ? ['needs', 'I stopped. Stays and trains didn\'t load'] : done ? ['needs', `${total} checked. Keep what you like`] : ['working', checks[step][0], step / checks.length]} />
       <div className="scroll">
-        <ol className={'checks ' + (done ? 'small' : '')} aria-live="polite">{checks.slice(0, Math.min(step + 1, checks.length)).map(([doing, found], i) => (
-          <li key={doing} className={i < step ? 'done' : ''}>{i < step ? <Check size={17} /> : failed ? <CircleAlert size={17} className="bad-text" /> : <LoaderCircle size={17} className="spin" />}<div><b>{i < step ? found : doing}</b></div></li>))}</ol>
+        {done ? <Worked steps={checks} title="What I checked" unsure="I couldn't check weather or road conditions." /> : <Trail steps={checks} step={step} failed={failed} />}
         {failed && <div className="card error" role="alert"><b>I couldn't load stays and trains</b><p>Your trip and everyone's details are saved. Nothing has been booked.</p><button className="btn" onClick={() => setFailed(false)}><RefreshCw size={16} /> Try again</button></div>}
         {!done && !failed && <div className="skeletons" aria-hidden="true"><i /><i /></div>}
         {done && <>
@@ -203,7 +216,7 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
           <div className="place-grid">{ids.map((p) => { const on = t.shortlist.includes(p), pl = PLACES[p]; return (
             <article key={p} className={'place ' + (on ? '' : 'off')}><Photo id={p} /><div className="place-body"><h2>{pl.name}</h2><p className="muted">{pl.distance} · {pl.visit}{pl.driveMins ? ` · ${pl.driveMins >= 60 ? pl.driveMins / 60 % 1 ? (pl.driveMins / 60).toFixed(1) : pl.driveMins / 60 : pl.driveMins}${pl.driveMins >= 60 ? ' hr' : ' min'} return` : ''}</p><p>{pl.why}</p>{pl.watch && <p className="watch">{pl.watch}</p>}
               <div className="row spread"><details><summary>Source</summary>{pl.source}</details><button className={'keep ' + (on ? 'on' : '')} aria-pressed={on} onClick={() => keep(p)}>{on ? <><Check size={15} /> Kept</> : 'Keep'}</button></div></div></article>) })}</div>
-          <section className="aside"><h2>Left out</h2>{SET_ASIDE.map((s) => <p key={s.name}><b>{s.name}.</b> {s.reason}</p>)}</section>
+          <section className="aside"><h2>What I left out</h2>{SET_ASIDE.map((s) => <p key={s.name}><b>{s.name}.</b> {s.reason}</p>)}</section>
         </>}
       </div>
       {done && <div className="dock">{t.shortlist.length === 0 && <p className="err">Keep at least one place to build a plan.</p>}<button className="btn" disabled={t.shortlist.length === 0} onClick={() => go('compare')}>Build plans from {t.shortlist.length} places</button></div>}
@@ -221,21 +234,30 @@ function Compare() {
   const [pick, setPick] = useState(suggest)
   const plans = [a, b]
   const choose = () => setTrip((x) => log({ ...planFor(x, pick as 'Scenic Escape'), stage: 'plan' }, 'Aarav', `chose ${pick}`))
+  const steps: Step[] = [
+    ['Costing both plans', `${rupees(costs(a).each)} and ${rupees(costs(b).each)} each, everything included`],
+    ['Adding up the driving', `About ${driveHours(a)} and ${driveHours(b)} hours`],
+    ["Checking everyone's limits", [a, b].map((p) => `${p.planName} ${gapOf(p) ? `is ${rupees(gapOf(p))} over one` : 'fits everyone'}`).join('. ')],
+  ]
+  const step = useSteps(steps.length, 600)
+  const ready = step >= steps.length
   const row = (label: string, f: (p: Trip) => string) => <div className="cmp-row"><span>{label}</span>{plans.map((p) => <b key={p.planName} className={pick === p.planName ? 'sel' : ''}>{f(p)}</b>)}</div>
   return (
     <div className="screen">
-      <Top title="Two ways to do it" onBack={() => go('places')} sub="Both include trains, stay, car, food and permits" />
-      <div className="scroll">
+      <Top title="Two ways to do it" onBack={() => go('places')} sub="Both include trains, stay, car, food and permits"
+        agent={ready ? ['needs', `I'd pick ${suggest}`] : ['working', steps[step][0], step / steps.length]} />
+      {!ready ? <div className="scroll"><Trail steps={steps} step={step} /><div className="skeletons two" aria-hidden="true"><i /><i /></div></div> : <div className="scroll">
         <div className="cmp-heads" role="radiogroup" aria-label="Choose a plan">{plans.map((p, i) => { const g = gapOf(p); return (
-          <button key={p.planName} role="radio" aria-checked={pick === p.planName} className={'plan-card ' + (pick === p.planName ? 'on' : '')} onClick={() => setPick(p.planName)}><Scene kind={i ? 'falls' : 'peak'} />{suggest === p.planName && <span className="suggested">Suggested</span>}<b>{p.planName}</b><strong><Money value={costs(p).each} /></strong><small>each</small>
+          <button key={p.planName} role="radio" aria-checked={pick === p.planName} className={'plan-card ' + (pick === p.planName ? 'on' : '')} onClick={() => setPick(p.planName)}><Scene kind={i ? 'falls' : 'peak'} />{suggest === p.planName && <AiPick />}<b>{p.planName}</b><strong><Money value={costs(p).each} /></strong><small>each</small>
             {g > 0 ? <span className="mini bad"><CircleAlert size={13} /> {rupees(g)} over a limit</span> : <span className="mini good"><Check size={13} /> Fits everyone</span>}</button>) })}</div>
         <div className="cmp">
           {row('Total', (p) => rupees(costs(p).total))}{row('Driving', (p) => `About ${driveHours(p)} hr`)}{row('Stops', (p) => String(p.places.length))}{row('Longest day', (p) => (p.places.some((x) => PLACES[x].side === 'south') ? '7 hr driving' : '2 hr driving'))}{row('Stay', (p) => STAYS[p.stay].name)}{row('Train', () => 'AC 3 Tier')}
         </div>
         <p className="why"><span>Why {suggest}</span>{same ? 'You removed the southern stops, so both plans are the same.' : suggest === 'Scenic Escape' ? `You asked for little driving. This keeps the views and skips the ${driveHours(b) - driveHours(a)} extra hours to Hmuifang and Vantawng Falls.${gapOf(b) ? " It's also the one inside everyone's limit." : ''}` : 'You asked to see a lot, and it stays inside every limit.'}</p>
         {pick === 'Explore More' && gapOf(b) > 0 && <p className="note bad"><CircleAlert size={17} /> You can still pick this. I'll help bring it down on the next screen.</p>}
-      </div>
-      <div className="dock"><button className="btn" onClick={choose}>Choose {pick}</button></div>
+        <Worked steps={steps} />
+      </div>}
+      {ready && <div className="dock"><button className="btn" onClick={choose}>Choose {pick}</button></div>}
     </div>
   )
 }
@@ -246,34 +268,41 @@ function DropOut({ id }: { id: string }) {
   const t = useTrip()
   const m = t.members.find((x) => x.id === id) ?? t.members[1]
   const left = without(t, m.id)
-  const { within, closest } = findOptions(left)
+  const { within, closest, tried } = findOptions(left)
   const options: Proposal[] = within.length ? within : [closest]
-  const [ready, setReady] = useState(false)
   const [idx, setIdx] = useState(0)
   const [more, setMore] = useState(false)
   const [rooms, setRooms] = useState(false)
-  useEffect(() => { const id = window.setTimeout(() => setReady(true), 1300); return () => clearTimeout(id) }, [])
   const p = options[Math.min(idx, options.length - 1)]
   const stuck = costs(left).each
   const over = gapOf(left)
-  const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: `updated the plan after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
+  const steps: Step[] = [
+    ['Splitting costs again', `${rupees(stuck)} each if nothing changes`],
+    ['Refitting rooms and car', `${roomText(p.next.rooms)} and a ${CARS[p.next.car].name}`],
+    [`Comparing ${tried} ${tried === 1 ? 'combination' : 'combinations'}`, p.gap ? `None fit every limit. The closest is ${rupees(p.after)}` : 'Found one inside every limit that changes the least'],
+  ]
+  const step = useSteps(steps.length, 650)
+  const ready = step >= steps.length
+  const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: `approved the agent's fix after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
   const max = Math.max(stuck, costs(t).each, p.after)
   return (
     <div className="screen">
-      <Top title={`${m.name} can't make it`} onBack={() => setTrip((x) => ({ ...x, stage: 'plan', dropoutDone: true }))} />
+      <Top title={`${m.name} can't make it`} onBack={() => setTrip((x) => ({ ...x, stage: 'plan', dropoutDone: true }))}
+        agent={ready ? ['needs', p.gap ? 'Nothing fits every limit. See the closest' : 'I found a fix. Nothing changes until you say so'] : ['working', steps[step][0], step / steps.length]} />
       <div className="scroll">
         <div className="incoming"><Avatar name={m.name} /><p>“So sorry, my leave got cancelled. You all go ahead!”<small>Sample message. Nothing is booked yet, so there's no cancellation fee.</small></p></div>
-        {!ready ? <div className="working" role="status"><LoaderCircle className="spin" size={20} /> Checking rooms, car and everyone's limits</div> : <>
+        {!ready ? <Trail steps={steps} step={step} /> : <>
           <div className="bars" aria-label="Cost per person">{[['Before', costs(t).each, ''], ['If nothing changes', stuck, over ? 'bad' : ''], ['With my fix', p.after, 'good']].map(([l, v, c]) => (
             <div key={l as string} className={'bar-row ' + c}><span>{l}</span><i style={{ width: `${((v as number) / max) * 100}%` }}><b>{rupees(v as number)}</b></i></div>))}</div>
           <p className="why"><span>What happened</span>The stay and car cost the same with fewer people sharing.{over ? ` That puts the plan ${rupees(over)} over one traveller's limit.` : ''}</p>
-          <h2>{p.gap ? 'The closest I can get' : 'The smallest fix'}</h2>
+          <h2>{p.gap ? 'The closest I can get' : 'My smallest fix'}</h2>
           <ul className="diff">{p.changed.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div><s>{r.before}</s><b>{r.after}</b></div></li>)}</ul>
           <p className="same"><b>Stays the same:</b> {p.unchanged.filter((u) => !u.startsWith('All ' + active(left).length)).join(' · ')}</p>
           {p.gap > 0 && <p className="note bad"><CircleAlert size={17} /> Still {rupees(p.gap)} over one traveller's limit. You'll need to talk to the group.</p>}
           <label className="check-row room"><input type="checkbox" checked={rooms} onChange={(e) => setRooms(e.target.checked)} /><span><b>{roomText(p.next.rooms)}</b> works for this group. I can't judge who is comfortable sharing.</span></label>
           {options.length > 1 && <button className="link wide" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide other options' : 'See other options'}</button>}
-          {more && <div className="stack">{options.map((o, i) => <button key={i} className={'option ' + (i === idx ? 'picked' : '')} onClick={() => setIdx(i)}><div className="grow">{i === 0 && <span className="suggested">Suggested</span>}<b>{o.title}</b><p>{rupees(o.after)} each</p></div>{i === idx && <Check size={18} />}</button>)}</div>}
+          {more && <div className="stack">{options.map((o, i) => <button key={i} className={'option ' + (i === idx ? 'picked' : '')} onClick={() => setIdx(i)}><div className="grow">{i === 0 && <AiPick />}<b>{o.title}</b><p>{rupees(o.after)} each</p></div>{i === idx && <Check size={18} />}</button>)}</div>}
+          <Worked steps={steps} />
         </>}
       </div>
       {ready && <div className="dock"><button className="btn" disabled={!rooms} onClick={accept}>{rooms ? `Update plan for ${active(left).length}` : 'Confirm the rooms first'}</button></div>}
@@ -293,19 +322,27 @@ function Review() {
   const book = () => {
     const held = t.booking.train === 'held'
     setPhase(held ? 'stay' : 'train')
-    if (!held) later(1300, () => { setTrip((x) => log({ ...x, booking: { ...x.booking, train: 'held' } }, 'Cleartrip', 'held the train seats', ['train'])); setPhase('stay') })
+    if (!held) later(1300, () => { setTrip((x) => log({ ...x, booking: { ...x.booking, train: 'held' } }, AGENT, 'held the train seats', ['train'])); setPhase('stay') })
     later(held ? 1300 : 2700, () => {
-      if (t.stay === 'hillcrest') { setTrip((x) => log({ ...x, soldOut: [...x.soldOut, 'hillcrest'] }, 'Cleartrip', 'Hillcrest Homestay just sold out', ['stay'])); setPhase('sold') }
-      else { setPhase('done'); later(700, () => setTrip((x) => log({ ...x, booking: { train: 'held', stay: 'held' }, stage: 'booked' }, 'Aarav', 'booked the trip'))) }
+      if (t.stay === 'hillcrest') { setTrip((x) => log({ ...x, soldOut: [...x.soldOut, 'hillcrest'] }, AGENT, 'found Hillcrest Homestay sold out', ['stay'])); setPhase('sold') }
+      else { setPhase('done'); later(700, () => setTrip((x) => log({ ...x, booking: { train: 'held', stay: 'held' }, stage: 'booked' }, AGENT, 'booked the trip for Aarav'))) }
     })
   }
   const sold = t.soldOut.includes(t.stay)
   const fix = sold ? findOptions(t) : null
   const p = fix ? fix.within[0] ?? fix.closest : null
+  const status: [AgentState, string] = sold ? ['needs', 'Stay sold out. I found another']
+    : phase === 'train' ? ['working', 'Holding train seats']
+    : phase === 'stay' ? ['working', `Booking ${STAYS[t.stay].name}`]
+    : phase === 'done' ? ['done', 'Everything is booked']
+    : t.rechecking ? ['working', 'Asking the stay about the new rooms']
+    : allConfirmed(t) ? ['needs', block ? block : 'Everyone is in. Shall I book?']
+    : t.askedToConfirm ? ['working', `Collecting replies, ${others - waiting.length} of ${others} in`]
+    : ['needs', 'I need a yes from everyone first']
   const busy = phase === 'train' || phase === 'stay' || phase === 'done'
   return (
     <div className="screen">
-      <Top title="Review and book" onBack={busy ? undefined : () => go('plan')} />
+      <Top title="Review and book" onBack={busy ? undefined : () => go('plan')} agent={status} />
       <div className="scroll">
         <div className="card total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'feb'].short} · {rupees(c.total)} in total</p></div>
         <h2>Booked here</h2>
@@ -313,8 +350,8 @@ function Review() {
           <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>Night trains, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, AC 3 Tier`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
           <li className={sold ? 'bad' : ''}><span className="state">{sold ? <X size={18} className="bad-text" /> : phase === 'done' ? <Check size={18} className="ok-text" /> : phase === 'stay' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{STAYS[t.stay].name}</b><p>{sold ? 'Sold out while booking' : `${roomText(t.rooms)}, 2 nights`}</p></div><b>{rupees(c.lines[1].total)}</b></li>
         </ul>
-        {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your trains are safe, so I only looked for another stay.</p><ProposalBody p={p} />
-            <button className="btn" onClick={() => { commit({ ...p, feedText: `moved the stay to ${STAYS[p.next.stay].name} after a sell-out` }, 'Aarav'); setPhase('idle') }}>Switch to {STAYS[p.next.stay].name}</button><button className="link wide" onClick={() => go('plan')}>Look at the plan instead</button></section>
+        {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your trains are safe, so I compared {fix!.tried} {fix!.tried === 1 ? 'way' : 'ways'} to change only what's left.</p><ProposalBody p={p} />
+            <button className="btn" onClick={() => { commit({ ...p, feedText: `approved ${STAYS[p.next.stay].name} after the sell-out` }, 'Aarav'); setPhase('idle') }}>Switch to {STAYS[p.next.stay].name}</button><button className="link wide" onClick={() => go('plan')}>Look at the plan instead</button></section>
           : <><h2>Friends</h2><div className="card">
               <ul className="confirm-list">{active(t).map((m) => { const ok = m.role === 'coordinator' || m.approvedVersion >= t.version; return <li key={m.id} className={ok ? 'yes' : ''}><Avatar name={m.name} dim={!ok} /><span>{m.name}</span>{ok && <Check size={14} />}</li> })}</ul>
               {allConfirmed(t) ? <p className="ok-text"><Check size={16} /> Everyone is in for this version.</p> : t.askedToConfirm ? <p role="status">{others - waiting.length} of {others} friends are in. Waiting for {waiting.map((m) => m.name).join(', ')}. <button className="link" onClick={() => waiting.forEach((m) => confirmPlan(m.id))}>Use sample replies</button></p>
@@ -334,7 +371,7 @@ function Booked({ onTrips }: { onTrips: () => void }) {
       <div className="scroll booked"><div className="booked-art"><Scene kind="stars" /><div className="stamp"><Check size={30} strokeWidth={3} /></div></div>
         <h1>Aizawl is on</h1><p className="muted">{active(t).length} friends, {DATES[t.date ?? 'feb'].label}. <Money value={c.each} /> each. This booking is simulated.</p>
         <ul className="book-list"><li><Check size={18} className="ok-text" /><div className="grow"><b>Night trains</b><p>{DATES[t.date ?? 'feb'].days[0]} and {DATES[t.date ?? 'feb'].days[3]}, 7:00 pm</p></div></li><li><Check size={18} className="ok-text" /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{roomText(t.rooms)}, 2 nights</p></div></li><li><span className="state"><i /></span><div className="grow"><b>{CARS[t.car].name} and driver</b><p>Arrange when you reach Sairang</p></div></li><li><span className="state"><i /></span><div className="grow"><b>Inner Line Permits</b><p>Carry ID for the station counter</p></div></li></ul>
-        <h2>How the plan got here</h2><ul className="feed long">{t.feed.filter((f) => f.pieces.length || f.delta !== undefined || /chose|booked/.test(f.text)).slice().reverse().map((f) => <li key={f.id}><div className="grow"><b>{f.who}</b> {f.text}</div>{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>
+        <h2>Who did what</h2><ul className="feed long">{t.feed.filter((f) => f.pieces.length || f.who === AGENT || f.delta !== undefined || /chose|booked/.test(f.text)).slice().reverse().map((f) => <li key={f.id}><FeedWho who={f.who} text={f.text} />{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>
       </div>
       <div className="dock"><button className="btn" onClick={onTrips}>See it in My Trips</button></div>
     </div>

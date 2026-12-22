@@ -32,6 +32,8 @@ export interface FeedItem {
   pieces: string[]
 }
 
+export type AgentState = 'idle' | 'working' | 'needs' | 'done'
+
 export interface Trip {
   version: number
   stage: Stage
@@ -56,6 +58,8 @@ export interface Trip {
   /** The stay is being asked about a new room mix, so its last confirmation no longer counts. */
   rechecking: boolean
   feed: FeedItem[]
+  /** What the agent is doing on the coordinator's phone, so friends can see it too. */
+  work?: { state: AgentState; text: string }
 }
 
 export interface CostLine {

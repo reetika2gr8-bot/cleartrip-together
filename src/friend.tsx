@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Check, EyeOff, Lock } from 'lucide-react'
+import { AgentStrip } from './agent'
 import { DATES } from './engine/data'
 import { costs } from './engine/engine'
 import type { DateId, Member } from './engine/types'
 import { PlanScreen } from './plan'
 import { confirmPlan, log, patchMember, reply, setTrip, useTrip } from './store'
-import { Money } from './ui'
+import { FeedWho, Money } from './ui'
 
 const STAGE_TEXT: Record<string, string> = {
   home: 'Aarav is getting started', chat: 'Aarav is sorting out dates', places: 'Aarav is choosing places', compare: 'Aarav is comparing two plans',
@@ -62,10 +63,11 @@ export function FriendApp({ id }: { id: string }) {
       <div className="screen pad">
         <p className="kicker live"><i /> Live</p>
         <h1>{STAGE_TEXT[t.stage]}</h1>
+        <div className="friend-agent"><AgentStrip state={t.work?.state === 'needs' || !t.work ? 'done' : t.work.state} text={!t.work || t.work.state === 'needs' ? "Waiting for Aarav to choose" : t.work.text} /></div>
         <p className="muted">You're done for now. The plan appears here as soon as there is one.</p>
         {t.stage === 'compare' && <div className="card soft"><p>Two plans are being compared:</p><p><b>Scenic Escape</b> and <b>Explore More</b></p></div>}
         <h2>What's happened so far</h2>
-        <ul className="feed">{t.feed.slice(0, 7).map((f) => <li key={f.id} className="feed-in"><b>{f.who}</b> {f.text}</li>)}</ul>
+        <ul className="feed">{t.feed.slice(0, 7).map((f) => <li key={f.id} className="feed-in row"><FeedWho who={f.who} text={f.text} /></li>)}</ul>
         <button className="btn ghost" onClick={() => setEditing(true)}>Change my details</button>
       </div>
     )

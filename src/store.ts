@@ -44,10 +44,13 @@ export function resetDemo() {
   setTrip(() => newTrip())
 }
 
+export const AGENT = 'Trip agent'
 const nextId = (t: Trip) => (t.feed[0]?.id ?? 0) + 1
 export const log = (t: Trip, who: string, text: string, pieces: string[] = [], delta?: number): Trip => ({
   ...t, feed: [{ id: nextId(t), who, text, pieces, delta, version: t.version }, ...t.feed],
 })
+/** For work that could finish on two open tabs: the feed keeps one entry. */
+export const agentLog = (text: string) => setTrip((t) => (t.feed.some((f) => f.who === AGENT && f.text === text) ? t : log(t, AGENT, text)))
 export const patchMember = (t: Trip, id: string, p: Partial<Member>): Trip => ({ ...t, members: t.members.map((m) => (m.id === id ? { ...m, ...p } : m)) })
 
 /** Save an accepted change as a new version. Earlier confirmations no longer count. */

@@ -2,10 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowUp, BedDouble, Car, Check, ChevronRight, CircleAlert, EyeOff, LoaderCircle, Lock, LockOpen, Phone, TrainFront, X } from 'lucide-react'
 import { CARS, DATES, PLACES, STAYS, TRAINS } from './engine/data'
 import { active, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, roomText, rupees, swapStay, swapTrain, togglePlace } from './engine/engine'
+import { AgentMark, AgentStrip, Worked, planSteps, useSteps } from './agent'
 import { ask, type Answer } from './engine/intent'
 import type { Member, Piece, PlaceId, Proposal, StayId, TrainId } from './engine/types'
-import { commit, log, patchMember, setTrip, useTrip } from './store'
-import { Avatar, Delta, MapSketch, Money, Sheet } from './ui'
+import { commit, getTrip, log, patchMember, setTrip, useTrip } from './store'
+import { Avatar, Delta, FeedWho, MapSketch, Money, Sheet } from './ui'
 
 type Tab = 'plan' | 'costs' | 'friends' | 'updates'
 
@@ -53,6 +54,7 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
   const news = viewer.role === 'coordinator' ? [] : t.feed.filter((f) => f.version > viewer.seenVersion && f.pieces.length > 0 && f.who !== viewer.name)
   const fresh = new Set(news.flatMap((f) => f.pieces))
   const waitingHelp = t.members.filter((m) => m.asksToHelp && m.role === 'viewer')
+  const [asking, setAsking] = useState('')
   const isLocked = (p: Piece) => t.locks.includes(p)
   const lock = (p: Piece) => setTrip((x) => ({ ...x, locks: isLocked(p) ? x.locks.filter((l) => l !== p) : [...x.locks, p] }))
 
@@ -72,9 +74,11 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
           {viewer.role !== 'coordinator' && <span className="kicker live"><i /> Live</span>}
         </div>
         <div className="price-row"><div><strong><Money value={c.each} /></strong> each</div><span className="muted"><Money value={c.total} /> in total</span></div>
+        {t.stage !== 'booked' && <AgentStrip publish={viewer.role === 'coordinator'} state={asking || t.rechecking ? 'working' : gap > 0 && canEdit ? 'needs' : 'done'}
+          text={asking ? `Working on “${asking}”` : t.rechecking ? `Asking ${STAYS[t.stay].name} about the new rooms` : gap > 0 ? (canEdit ? 'Over a limit. I can fix it' : 'Over a limit. Aarav can fix it') : "Checked. Within everyone's limit"} />}
         {gap > 0
           ? <button className="limit bad" onClick={() => canEdit && setSheet('gap')}><CircleAlert size={16} /><span className="grow">{rupees(gap)} over one traveller's limit</span>{canEdit && <b>Fix</b>}</button>
-          : <p className="limit good"><Check size={16} /> Within everyone's limit</p>}
+          : t.stage === 'booked' && <p className="limit good"><Check size={16} /> Within everyone's limit</p>}
         <div className="tabs" role="tablist">
           {(['plan', 'costs', 'friends', 'updates'] as Tab[]).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x[0].toUpperCase() + x.slice(1)}{x === 'friends' && waitingHelp.length > 0 && viewer.role === 'coordinator' && <i className="dot" aria-label="New request" />}</button>)}
         </div>
@@ -87,6 +91,7 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
         )}
 
         {tab === 'plan' && <>
+          <Worked steps={planSteps(t)} title="What I checked for this plan" unsure="I couldn't check weather or road conditions." />
           <section className="pieces">
             <div className={'piece ' + (fresh.has('train') ? 'fresh' : '')}><TrainFront size={22} /><div className="grow"><b>Night train, both ways</b><p>{TRAINS[t.train].name} · 7:00 pm to 8:30 am{t.booking.train === 'held' ? ' · Seats held' : ''}</p></div>
               <LockBtn p="train" name="train" />{canEdit && t.booking.train !== 'held' && <button className="link" onClick={() => setSheet('train')}>Swap</button>}</div>
@@ -132,12 +137,12 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
         </section>}
 
         {tab === 'updates' && <section>
-          {t.feed.length === 0 ? <p className="muted pad">Nothing has changed yet.</p> : <ul className="feed long">{t.feed.map((f) => <li key={f.id} className="feed-in"><div className="grow"><b>{f.who}</b> {f.text}</div>{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>}
+          {t.feed.length === 0 ? <p className="muted pad">Nothing has changed yet.</p> : <ul className="feed long">{t.feed.map((f) => <li key={f.id} className="feed-in"><FeedWho who={f.who} text={f.text} />{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>}
         </section>}
       </div>
 
       <div className="dock">
-        {canEdit && <AskBar by={viewer.name} onProposal={setProposal} onLeave={onLeave} />}
+        {canEdit && <AskBar by={viewer.name} onProposal={setProposal} onLeave={onLeave} onBusy={setAsking} />}
         {footer}
       </div>
 
@@ -163,36 +168,47 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
 
 export function GapSheet({ onClose, onPick }: { onClose: () => void; onPick: (p: Proposal) => void }) {
   const t = useTrip()
-  const { within, closest } = findOptions(t)
+  const { within, closest, tried } = findOptions(t)
   const gap = gapOf(t)
   return (
     <Sheet title={within.length ? `Bring it down by ${rupees(gap)}` : 'Nothing fits every limit'} onClose={onClose}>
-      {within.length ? <p>These keep everyone within their limit. The first one changes the least.</p>
-        : <p>One traveller's limit is lower than anything I can build. The closest is <b>{rupees(closest.after)} each</b>, still {rupees(closest.gap)} over. You could take it and talk to the group, or unlock something.</p>}
+      {within.length ? <p>I compared {tried} combinations. These keep everyone within their limit, and the first one changes the least.</p>
+        : <p>I compared {tried} combinations, and one traveller's limit is lower than all of them. The closest is <b>{rupees(closest.after)} each</b>, still {rupees(closest.gap)} over. You could take it and talk to the group, or unlock something.</p>}
       <div className="stack">{(within.length ? within : [closest]).map((p, i) => (
         <button key={i} className="option" onClick={() => onPick({ ...p, reason: within.length ? 'Brings everyone back within their limit.' : 'The closest I can get to every limit.', feedText: 'brought the cost down' })}>
-          <div className="grow">{i === 0 && within.length > 0 && <span className="suggested">Suggested</span>}<b>{p.title}</b><p>{rupees(p.after)} each</p></div><div className="right"><Delta value={p.after - p.before} /><ChevronRight size={18} /></div></button>))}</div>
+          <div className="grow">{i === 0 && within.length > 0 && <span className="suggested">Agent's pick</span>}<b>{p.title}</b><p>{rupees(p.after)} each</p></div><div className="right"><Delta value={p.after - p.before} /><ChevronRight size={18} /></div></button>))}</div>
     </Sheet>
   )
 }
 
-function AskBar({ by, onProposal, onLeave }: { by: string; onProposal: (p: Proposal) => void; onLeave?: (id: string) => void }) {
+function AskBar({ by, onProposal, onLeave, onBusy }: { by: string; onBusy: (q: string) => void; onProposal: (p: Proposal) => void; onLeave?: (id: string) => void }) {
   const t = useTrip()
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState<(Answer & { q: string }) | null>(null)
-  const run = (q: string) => {
-    if (!q.trim()) return
-    const a = ask(t, q)
-    setText('')
+  const [pending, setPending] = useState('')
+  const run = (q: string) => { if (q.trim() && !pending) { setText(''); setAnswer(null); setPending(q.trim()); onBusy(q.trim()) } }
+  const finish = () => {
+    const q = pending, a = ask(getTrip(), q)
+    setPending(''); onBusy('')
     if (a.leave) { if (onLeave) { setAnswer(null); onLeave(a.leave) } else setAnswer({ q, text: 'Only Aarav can take someone off the trip.' }); return }
     setAnswer({ ...a, q })
   }
   return (
     <div className="ask">
-      {answer && <div className="answer" role="status"><button className="icon-btn small" aria-label="Dismiss" onClick={() => setAnswer(null)}><X size={16} /></button><p className="q">{answer.q}</p><p>{answer.text}</p>
+      {pending && <AskWork q={pending} people={active(t).length} onDone={finish} />}
+      {answer && <div className="answer" role="status"><AgentMark size={24} /><div className="grow"><button className="icon-btn small" aria-label="Dismiss" onClick={() => setAnswer(null)}><X size={16} /></button><p className="q">{answer.q}</p><p>{answer.text}</p>
         {answer.proposal && <button className="btn small" onClick={() => { onProposal(answer.proposal!); setAnswer(null) }}>See the change <Delta value={answer.proposal.after - answer.proposal.before} /></button>}
-        {answer.chips && <div className="chips">{answer.chips.map((x) => <button key={x} className="chip" onClick={() => run(x)}>{x}</button>)}</div>}</div>}
-      <form onSubmit={(e) => { e.preventDefault(); run(text) }}><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask for a change, like “make it cheaper”" aria-label={`Ask for a change as ${by}`} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
+        {answer.chips && <div className="chips">{answer.chips.map((x) => <button key={x} className="chip" onClick={() => run(x)}>{x}</button>)}</div>}</div></div>}
+      <form onSubmit={(e) => { e.preventDefault(); run(text) }}><AgentMark size={24} state={pending ? 'working' : 'idle'} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Try “make it cheaper”" aria-label={`Ask for a change as ${by}`} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
     </div>
   )
+}
+
+/** What happens between asking and the answer. Each line is something the engine does. */
+function AskWork({ q, people, onDone }: { q: string; people: number; onDone: () => void }) {
+  const steps = ['Reading your request', 'Trying it on the plan', `Checking ${people} people's limits`]
+  const step = useSteps(steps.length, 380)
+  const done = step >= steps.length
+  useEffect(() => { if (done) onDone() }, [done]) // onDone changes every render; it should run once
+  return <div className="answer" role="status"><AgentMark size={24} state="working" /><div className="grow"><p className="q">{q}</p><p>{steps[Math.min(step, steps.length - 1)]}</p></div></div>
 }

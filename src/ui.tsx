@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { AgentMark } from './agent'
 import { PLACES, type Place } from './engine/data'
 import { rupees } from './engine/engine'
 import type { PlaceId } from './engine/types'
@@ -51,6 +52,10 @@ export function Sheet({ title, onClose, children, footer }: { title: string; onC
 }
 
 export const Avatar = ({ name, dim }: { name: string; dim?: boolean }) => <span className={'avatar a' + (name.charCodeAt(0) % 4) + (dim ? ' dim' : '')} aria-hidden="true">{name[0]}</span>
+
+/** One line of history. The agent's own work carries its mark, people carry their initial. */
+export const FeedWho = ({ who, text }: { who: string; text: string }) => <>
+  {who === 'Trip agent' ? <AgentMark size={26} /> : <Avatar name={who} />}<div className="grow"><b>{who}</b> {text}</div></>
 
 // ---------- Illustrations ----------
 // Flat scenes in the manner of the app's own category art. A real photo in

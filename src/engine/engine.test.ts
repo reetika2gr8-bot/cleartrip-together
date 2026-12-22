@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { active, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
-import { ask, understand } from './intent'
+import { ask, phrases, understand } from './intent'
 import { STARTER } from './data'
 
 const base = () => {
@@ -100,5 +100,19 @@ describe('understanding text', () => {
     expect(ask(base(), 'keep it under 8000').proposal!.after).toBeLessThanOrEqual(8000)
     expect(ask(base(), 'under 4000').text).toMatch(/can't reach/)
     expect(ask(base(), 'book me a yacht').chips).toBeTruthy()
+  })
+})
+
+describe('what the agent shows of its work', () => {
+  it('marks only the words it used and keeps the message intact', () => {
+    const p = phrases(STARTER)
+    expect(p.map((x) => x.text).join('')).toBe(STARTER)
+    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['six friends', 'three-day', 'to Aizawl', 'from Guwahati', 'sunrise', 'stargazing']))
+    expect(phrases('hello there').some((x) => x.hit)).toBe(false)
+  })
+  it('reports how many combinations it really compared', () => {
+    const all = findOptions(base(), Infinity).tried
+    expect(all).toBeGreaterThan(1)
+    expect(findOptions({ ...base(), locks: ['stay', 'train'] }, Infinity).tried).toBeLessThan(all)
   })
 })

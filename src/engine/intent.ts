@@ -24,6 +24,11 @@ export function understand(text: string): Understood {
   }
 }
 
+const PHRASE = /(\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+
+/** Splits a message into plain text and the parts the agent picked up. */
+export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)
+
 export type Answer = { text: string; proposal?: Proposal; leave?: string; chips?: string[] }
 
 /** Short requests against the current plan. Anything unmatched says so and offers what works. */
