@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check, EyeOff, Lock } from 'lucide-react'
 import { AgentStrip } from './agent'
 import { DATES } from './engine/data'
@@ -12,14 +12,15 @@ const STAGE_TEXT: Record<string, string> = {
   home: 'Aarav is getting started', chat: 'Aarav is sorting out dates', places: 'Aarav is choosing places', compare: 'Aarav is comparing two plans',
 }
 
-export function DetailsForm({ me, onDone }: { me: Member; onDone: () => void }) {
+export function DetailsForm({ me, onDone, children }: { me: Member; onDone: () => void; children: ReactNode }) {
   const [dates, setDates] = useState<DateId[]>(me.freeDates)
   const [limit, setLimit] = useState(me.limit ? String(me.limit) : '')
   const [food, setFood] = useState(me.food)
   const n = Number(limit.replace(/\D/g, ''))
   const bad = limit !== '' && n < 1000
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!bad && dates.length) { reply(me.id, { freeDates: dates, limit: limit ? n : null, food }); onDone() } }}>
+    <form className="screen" onSubmit={(e) => { e.preventDefault(); if (!bad && dates.length) { reply(me.id, { freeDates: dates, limit: limit ? n : null, food }); onDone() } }}>
+      <div className="scroll details">{children}
       <fieldset><legend>Which dates work for you?</legend>
         {(['feb', 'jan'] as const).map((d) => (
           <label className="check-row" key={d}><input type="checkbox" checked={dates.includes(d)} onChange={() => setDates((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]))} /><span>{DATES[d].label}</span></label>
@@ -33,7 +34,8 @@ export function DetailsForm({ me, onDone }: { me: Member; onDone: () => void }) 
       <fieldset><legend>Food</legend><div className="chips">
         {['No preference', 'Vegetarian', 'Jain', 'Halal'].map((f) => <button type="button" key={f} className={'chip ' + (food === f ? 'on' : '')} aria-pressed={food === f} onClick={() => setFood(f)}>{f}</button>)}
       </div></fieldset>
-      <button className="btn" type="submit">{me.responded ? 'Save changes' : 'Add my details'}</button>
+      </div>
+      <div className="dock"><button className="btn" type="submit">{me.responded ? 'Save changes' : 'Add my details'}</button></div>
     </form>
   )
 }
@@ -50,17 +52,17 @@ export function FriendApp({ id }: { id: string }) {
 
   if (!me.responded || editing)
     return (
-      <div className="screen pad">
+      <DetailsForm me={me} onDone={() => setEditing(false)}>
         <p className="kicker">Shared trip</p>
         <h1>{me.responded ? 'Your details' : `Aarav is planning Aizawl for ${t.members.filter((m) => m.status === 'in').length} of you`}</h1>
         <p className="muted">{me.responded ? 'Aarav will see that something changed, not your limit.' : "Add what matters to you. You don't have to plan anything else."}</p>
-        <DetailsForm me={me} onDone={() => setEditing(false)} />
-      </div>
+      </DetailsForm>
     )
 
   if (['home', 'chat', 'places', 'compare'].includes(t.stage))
     return (
-      <div className="screen pad">
+      <div className="screen">
+        <div className="scroll">
         <p className="kicker live"><i /> Live</p>
         <h1>{STAGE_TEXT[t.stage]}</h1>
         <div className="friend-agent"><AgentStrip state={t.work?.state === 'needs' || !t.work ? 'done' : t.work.state} text={!t.work || t.work.state === 'needs' ? "Waiting for Aarav to choose" : t.work.text} /></div>
@@ -68,7 +70,8 @@ export function FriendApp({ id }: { id: string }) {
         {t.stage === 'compare' && <div className="card soft"><p>Two plans are being compared:</p><p><b>Scenic Escape</b> and <b>Explore More</b></p></div>}
         <h2>What's happened so far</h2>
         <ul className="feed">{t.feed.slice(0, 7).map((f) => <li key={f.id} className="feed-in row"><FeedWho who={f.who} text={f.text} /></li>)}</ul>
-        <button className="btn ghost" onClick={() => setEditing(true)}>Change my details</button>
+        </div>
+        <div className="dock"><button className="btn ghost" onClick={() => setEditing(true)}>Change my details</button></div>
       </div>
     )
 

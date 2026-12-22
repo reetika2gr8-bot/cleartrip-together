@@ -137,8 +137,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
         {t.chatStep !== 'empty' && !thinking && <>
           <div className="agent-block"><p>I picked these out of your message. Tap to correct anything.</p>
             <div className="chips"><span className="chip fixed">Guwahati to Aizawl</span><button className="chip" onClick={() => setSheet('edit')}>{active(t).length} friends <Pencil size={13} /></button><span className="chip fixed">3 days there</span><button className="chip" onClick={() => setSheet('edit')}>{t.pace === 'relaxed' ? 'Little driving' : 'See a lot'} <Pencil size={13} /></button>{read?.interests.map((i) => <span key={i} className="chip fixed">{i[0].toUpperCase() + i.slice(1)}</span>)}</div>{read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}</div>
-          {t.chatStep === 'understood' && <div className="agent-block"><p>I still need dates, and whether anyone has a firm limit. Want friends to add their own? They can also just watch the plan come together.</p>
-            <div className="stack"><button className="btn" onClick={() => setSheet('share')}><Link2 size={17} /> Share with friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for everyone</button></div></div>}
+          {t.chatStep === 'understood' && <div className="agent-block"><p>I still need dates, and whether anyone has a firm limit. Want friends to add their own? They can also just watch the plan come together.</p></div>}
         </>}
         {(t.chatStep === 'replies' || t.chatStep === 'dated') && <div className="agent-block"><p><b>{replied} of {active(t).length}</b> have added their details.</p>
           <ul className="replies">{active(t).map((m) => <li key={m.id} className={m.responded ? 'yes' : ''}><Avatar name={m.name} dim={!m.responded} /><span>{m.name}</span>{m.responded ? <Check size={16} /> : m.id === 'zoya' ? <button className="link" onClick={() => openFriend('zoya')}>Open Zoya's phone</button> : <small>Waiting</small>}</li>)}</ul></div>}
@@ -149,7 +148,8 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
       </div>
       <div className="dock">
         {t.chatStep === 'empty' || problem ? <form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Six of us, three days in Aizawl…" aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
-          : t.chatStep === 'dated' ? <button className="btn" onClick={() => { if (!t.members.find((m) => m.id === 'zoya')?.responded) later(1500, () => reply('zoya')); go('places') }}>Find places</button> : <p className="hint center">Nothing is booked until you say so.</p>}
+          : t.chatStep === 'dated' ? <button className="btn" onClick={() => { if (!t.members.find((m) => m.id === 'zoya')?.responded) later(1500, () => reply('zoya')); go('places') }}>Find places</button>
+          : t.chatStep === 'understood' && !thinking ? <><button className="btn" onClick={() => setSheet('share')}><Link2 size={17} /> Share with friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for everyone</button></> : <p className="hint center">Nothing is booked until you say so.</p>}
       </div>
 
       {sheet === 'edit' && <Sheet title="Trip basics" onClose={() => setSheet(null)} footer={<button className="btn" onClick={() => setSheet(null)}>Done</button>}>
@@ -209,7 +209,7 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
         agent={failed ? ['needs', 'I stopped. Stays and trains didn\'t load'] : done ? ['needs', `${total} checked. Keep what you like`] : ['working', checks[step][0], step / checks.length]} />
       <div className="scroll">
         {done ? <Worked steps={checks} title="What I checked" unsure="I couldn't check weather or road conditions." /> : <Trail steps={checks} step={step} failed={failed} />}
-        {failed && <div className="card error" role="alert"><b>I couldn't load stays and trains</b><p>Your trip and everyone's details are saved. Nothing has been booked.</p><button className="btn" onClick={() => setFailed(false)}><RefreshCw size={16} /> Try again</button></div>}
+        {failed && <div className="card error" role="alert"><b>I couldn't load stays and trains</b><p>Your trip and everyone's details are saved. Nothing has been booked.</p></div>}
         {!done && !failed && <div className="skeletons" aria-hidden="true"><i /><i /></div>}
         {done && <>
           <MapSketch places={t.shortlist} />
@@ -219,6 +219,7 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
           <section className="aside"><h2>What I left out</h2>{SET_ASIDE.map((s) => <p key={s.name}><b>{s.name}.</b> {s.reason}</p>)}</section>
         </>}
       </div>
+      {failed && <div className="dock"><button className="btn" onClick={() => setFailed(false)}><RefreshCw size={16} /> Try again</button></div>}
       {done && <div className="dock">{t.shortlist.length === 0 && <p className="err">Keep at least one place to build a plan.</p>}<button className="btn" disabled={t.shortlist.length === 0} onClick={() => go('compare')}>Build plans from {t.shortlist.length} places</button></div>}
     </div>
   )
@@ -350,15 +351,16 @@ function Review() {
           <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>Night trains, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, AC 3 Tier`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
           <li className={sold ? 'bad' : ''}><span className="state">{sold ? <X size={18} className="bad-text" /> : phase === 'done' ? <Check size={18} className="ok-text" /> : phase === 'stay' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{STAYS[t.stay].name}</b><p>{sold ? 'Sold out while booking' : `${roomText(t.rooms)}, 2 nights`}</p></div><b>{rupees(c.lines[1].total)}</b></li>
         </ul>
-        {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your trains are safe, so I compared {fix!.tried} {fix!.tried === 1 ? 'way' : 'ways'} to change only what's left.</p><ProposalBody p={p} />
-            <button className="btn" onClick={() => { commit({ ...p, feedText: `approved ${STAYS[p.next.stay].name} after the sell-out` }, 'Aarav'); setPhase('idle') }}>Switch to {STAYS[p.next.stay].name}</button><button className="link wide" onClick={() => go('plan')}>Look at the plan instead</button></section>
+        {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your trains are safe, so I compared {fix!.tried} {fix!.tried === 1 ? 'way' : 'ways'} to change only what's left.</p><ProposalBody p={p} /></section>
           : <><h2>Friends</h2><div className="card">
               <ul className="confirm-list">{active(t).map((m) => { const ok = m.role === 'coordinator' || m.approvedVersion >= t.version; return <li key={m.id} className={ok ? 'yes' : ''}><Avatar name={m.name} dim={!ok} /><span>{m.name}</span>{ok && <Check size={14} />}</li> })}</ul>
               {allConfirmed(t) ? <p className="ok-text"><Check size={16} /> Everyone is in for this version.</p> : t.askedToConfirm ? <p role="status">{others - waiting.length} of {others} friends are in. Waiting for {waiting.map((m) => m.name).join(', ')}. <button className="link" onClick={() => waiting.forEach((m) => confirmPlan(m.id))}>Use sample replies</button></p>
-                : <><p>{waiting.some((m) => m.approvedVersion > 0) ? 'The plan changed, so earlier yeses no longer count.' : "Friends haven't confirmed this plan yet."} No reply never counts as a yes.</p><button className="btn ghost" onClick={askToConfirm}><Users size={17} /> Ask everyone to confirm</button></>}</div>
+                : <><p>{waiting.some((m) => m.approvedVersion > 0) ? 'The plan changed, so earlier yeses no longer count.' : "Friends haven't confirmed this plan yet."} No reply never counts as a yes.</p></>}</div>
             <h2>Good to know</h2><ul className="know"><li><b>Not booked here:</b> {CARS[t.car].name} and driver, meals and permits. About {rupees((c.total - c.bookable) / active(t).length)} each, paid on the trip.</li><li><b>Carry ID.</b> Everyone from outside Mizoram needs an Inner Line Permit, issued at a counter in Sairang station.</li><li><b>Not checked:</b> weather and road conditions.</li></ul></>}
       </div>
-      {!sold && <div className="dock">{block && !busy && allConfirmed(t) && <p className="err">{block}.</p>}<button className="btn" disabled={!!block || busy} onClick={book}>{busy ? <><LoaderCircle className="spin" size={18} /> {phase === 'train' ? 'Holding train seats' : 'Booking the stay'}</> : <>Book for {rupees(c.bookable)}</>}</button><p className="hint center">Simulated. No payment is taken.</p></div>}
+      {sold && p ? <div className="dock"><button className="btn" onClick={() => { commit({ ...p, feedText: `approved ${STAYS[p.next.stay].name} after the sell-out` }, 'Aarav'); setPhase('idle') }}>Switch to {STAYS[p.next.stay].name}</button><button className="btn ghost" onClick={() => go('plan')}>Look at the plan instead</button></div>
+        : !allConfirmed(t) && !t.askedToConfirm ? <div className="dock"><button className="btn" onClick={askToConfirm}><Users size={17} /> Ask everyone to confirm</button><p className="hint center">You can book once everyone is in.</p></div>
+        : <div className="dock">{block && !busy && allConfirmed(t) && <p className="err">{block}.</p>}<button className="btn" disabled={!!block || busy} onClick={book}>{busy ? <><LoaderCircle className="spin" size={18} /> {phase === 'train' ? 'Holding train seats' : 'Booking the stay'}</> : <>Book for {rupees(c.bookable)}</>}</button><p className="hint center">Simulated. No payment is taken.</p></div>}
     </div>
   )
 }
