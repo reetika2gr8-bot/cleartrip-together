@@ -11,7 +11,7 @@ button,input,textarea,select{font:inherit;color:inherit}button{background:none;b
 
 /* Stage */
 .stage{min-height:100dvh;display:grid;grid-template-columns:260px auto;justify-content:center;align-items:center;gap:44px;padding:24px}
-.phones{display:flex;gap:34px}.phone-wrap>h2{font-size:14px;font-weight:600;color:#47525b;margin:0 0 10px 6px}
+.phones{display:flex;justify-content:center;gap:34px}.phone-wrap>h2{font-size:14px;font-weight:600;color:#47525b;margin:0 0 10px 6px}
 .phone{position:relative;width:390px;height:844px;zoom:var(--fit,1);background:#fff;border-radius:34px;overflow:hidden;box-shadow:0 0 0 8px #15181b,0 24px 50px -18px rgba(30,50,66,.45)}
 .demo{display:grid;gap:18px;color:#36414a;font-size:14px}.demo h1{font-size:25px;color:var(--ink);margin-bottom:8px}.demo-more{display:grid;gap:14px;order:-1}.demo-more>p{margin-top:-10px}
 .demo label{display:grid;gap:5px;font-weight:600}.demo label.check{display:flex;align-items:center;gap:8px;font-weight:450}.demo select{padding:9px 10px;border-radius:9px;border:1px solid #b9c6cf;background:#fff}
