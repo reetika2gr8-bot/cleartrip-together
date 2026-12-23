@@ -31,9 +31,9 @@ export function AgentStrip({ state, text, progress, publish }: { state: AgentSta
   )
 }
 
-export const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () => void; sub?: string; agent: [state: AgentState, text: string, progress?: number] }) => (<>
+export const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () => void; sub?: string; agent?: [state: AgentState, text: string, progress?: number] }) => (<>
   <header className="top">{onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}<div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div></header>
-  <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />
+  {agent && <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />}
 </>)
 
 export const AiPick = () => <span className="suggested">Agent's pick</span>

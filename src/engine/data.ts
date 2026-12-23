@@ -91,7 +91,7 @@ export const SAMPLE_REPLIES: Record<string, { freeDates: DateId[]; limit: number
 }
 
 export const STARTER =
-  "We are six friends planning a three-day trip from Guwahati. We're stuck between Aizawl and Nongjrong. We want beautiful scenic places, sunrise, sunset and stargazing. We don't want to spend most of our trip travelling between places. Help us plan everything."
+  "Six of us want three days away from Guwahati, maybe Aizawl or Nongjrong. We'd love sunrise, sunset and stars, without much driving."
 
 // ---------- What friends can ask for ----------
 

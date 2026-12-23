@@ -107,7 +107,7 @@ describe('what the agent shows of its work', () => {
   it('marks only the words it used and keeps the message intact', () => {
     const p = phrases(STARTER)
     expect(p.map((x) => x.text).join('')).toBe(STARTER)
-    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['six friends', 'three-day', 'Aizawl', 'Nongjrong', 'from Guwahati', 'sunrise', 'stargazing']))
+    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', 'three days', 'Aizawl', 'Nongjrong', 'from Guwahati', 'sunrise', 'stars', 'without much driving']))
     expect(phrases('hello there').some((x) => x.hit)).toBe(false)
   })
   it('reports how many combinations it really compared', () => {

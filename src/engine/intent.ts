@@ -25,7 +25,7 @@ export function understand(text: string): Understood {
   }
 }
 
-const PHRASE = /(\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+const PHRASE = /(\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
 
 /** Splits a message into plain text and the parts the agent picked up. */
 export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)

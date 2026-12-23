@@ -4,10 +4,10 @@ import { CARS, DATES, DESTS, PLACES, SET_ASIDE, STARTER, STAYS, STORIES, TRAINS,
 import { active, allConfirmed, andList, costs, driveHours, findOptions, gapOf, makeMembers, planFor, readyToBook, roomText, rupees, stayStatus, tasteClash, wishMet, wishRows, without } from './engine/engine'
 import { understand } from './engine/intent'
 import type { AgentState, DateId, PlaceId, Proposal, Trip, Wish } from './engine/types'
-import { AgentMark, AiPick, ReadText, Top, Trail, Worked, useSteps, type Step } from './agent'
+import { AgentMark, AiPick, AiTag, ReadText, Top, Trail, Worked, useSteps, type Step } from './agent'
 import { StayStep, Travel, Where } from './decide'
 import { PlanScreen, ProposalBody } from './plan'
-import { AGENT, agentLog, askToConfirm, commit, confirmPlan, later, log, reply, setTrip, simulateReplies, useTrip } from './store'
+import { AGENT, agentLog, askToConfirm, commit, confirmPlan, later, getTrip, log, reply, setTrip, simulateReplies, useTrip } from './store'
 import { Avatar, FeedWho, MapSketch, Money, Photo, Sheet, StoryLine, Thumb, Delta } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
@@ -65,10 +65,10 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
       <div className="scroll">
         {tab === 'home' ? <>
           <div className="brand"><svg width="21" height="21" viewBox="0 0 21 21" aria-hidden="true"><rect width="21" height="21" rx="5" fill="#FF501B" /><path d="M5.500 10.500l3.600 3.700 6.600-8" stroke="#fff" strokeWidth="2.600" fill="none" /></svg><span>cleartrip</span><i className="coins"><Zap size={13} fill="#fff" /> 0</i></div>
+          {resume ? <section className="yours"><h2>Your group trip</h2>{resume}</section> : <button className="group-card" onClick={onOpen}>
+            <Photo name="sunrise"><h2>Going with friends?</h2><p>Tell our AI agent the idea. It works out dates, budget and a plan with everyone.</p></Photo><span className="btn">Plan a group trip</span></button>}
           <div className="tiles two">{['Hotels', 'Flights'].map((n) => <button key={n} className="tile" onClick={nope}><TileArt name={n} /><b>{n}</b></button>)}</div>
           <div className="tiles three">{['Trains', 'Buses', 'Holidays'].map((n) => <button key={n} className="tile" onClick={nope}><TileArt name={n} /><b>{n}</b></button>)}</div>
-          <button className="group-card" onClick={onOpen}><i className="badge">NEW</i><div className="grow"><b>{started ? 'Carry on planning' : 'Plan a group trip'}</b><p>Tell our AI agent the idea. It plans around everyone's dates and budgets.</p><span className="group-foot"><span className="faces"><Avatar name="Aarav" /><Avatar name="Meera" /><Avatar name="Zoya" /></span><i className="link-line" /><AgentMark size={34} state="idle" /></span></div></button>
-          {resume && <><h2>Your group trip</h2>{resume}</>}
           <h2>Recent searches</h2>
           <button className="recent" onClick={nope}><i>HOTELS</i><b>Goa</b><span>23 – 26 Jan 27</span></button>
         </> : <><h1 className="trips-title">My trips</h1>{resume || <div className="empty"><h2>No upcoming trip yet</h2><p>Start with one sentence. You can invite friends after that.</p><button className="btn" onClick={onOpen}>Plan a group trip</button></div>}</>}
@@ -99,7 +99,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
   const end = useRef<HTMLDivElement>(null)
   const replied = active(t).filter((m) => m.responded).length
   const enough = replied >= Math.min(4, active(t).length)
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [t.chatStep, enough, thinking, problem])
+  useEffect(() => { if (getTrip().prompt) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [t.chatStep, enough, thinking, problem])
 
   const send = (raw: string) => {
     if (!raw.trim()) return
@@ -119,6 +119,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
   const best: DateId = count('jan') > count('feb') ? 'jan' : 'feb'
 
   const read = t.prompt ? understand(t.prompt) : null
+  const fresh = !t.prompt && !problem
   const status: [AgentState, string] = thinking ? ['working', 'Reading your message']
     : problem ? ['needs', 'I need a bit more to go on']
     : t.chatStep === 'empty' ? ['idle', 'Ready when you are']
@@ -129,10 +130,10 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
 
   return (
     <div className="screen">
-      <Top title="Plan a group trip" onBack={onBack} agent={status} />
+      <Top title="Plan a group trip" onBack={onBack} agent={fresh ? undefined : status} />
       <div className="scroll chat">
-        {!t.prompt && <div className="opener"><h2>Where are you all going?</h2><p>Say it the way you'd text a friend. I'll do the comparing and the maths, and you make the choices.</p>
-          <button className="example" onClick={() => send(STARTER)}><span>Try this example</span>{STARTER}</button></div>}
+        {fresh && <div className="opener"><AgentMark size={44} state="idle" /><p className="opener-who">Trip agent <AiTag /></p><h2>Hi Aarav, what's the trip?</h2>
+          <ol className="how">{['You tell me the idea', 'Your friends add their dates and budget', 'I make one plan, and you all decide'].map((x, i) => <li key={x}><i>{i + 1}</i>{x}</li>)}</ol></div>}
         {problem && <div className="bubble agent bad" role="alert">{problem}</div>}
         {t.prompt && <div className="bubble me"><ReadText text={t.prompt} /></div>}
         {t.chatStep !== 'empty' && !thinking && <>
@@ -148,7 +149,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
         <div ref={end} />
       </div>
       <div className="dock">
-        {t.chatStep === 'empty' || problem ? <form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Six of us, three days in Aizawl…" aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
+        {t.chatStep === 'empty' || problem ? <>{fresh && !text && <button className="example" onClick={() => send(STARTER)}><b>Use this example</b>“{STARTER}”</button>}<form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type your own idea" aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form></>
           : t.chatStep === 'dated' ? <button className="btn" onClick={() => { if (!t.members.find((m) => m.id === 'zoya')?.responded) later(1500, () => reply('zoya')); go('where') }}>Compare where to go</button>
           : t.chatStep === 'understood' && !thinking ? <><button className="btn" onClick={() => setSheet('share')}><Link2 size={17} /> Share with friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for everyone</button></> : <p className="hint center">Nothing is booked until you say so.</p>}
       </div>

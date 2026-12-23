@@ -4,14 +4,14 @@ A design concept for the Razorpay Design Builder assignment: an AI group travel 
 
 ## Try it
 
-On a computer you see two phones: Aarav, who plans, and a friend, who follows along. On a phone, switch between them at the top.
+You are Aarav, who plans the trip. A friend's phone appears next to yours once you share it. On a phone, switch between them at the top.
 
 1. Aarav: **Plan a group trip**, use the example, then **Share with friends**.
 2. Zoya: add ₹9,000 as the limit. Add what they'd like to do. Pick dates on Aarav's phone, compare where to go, then flights and trains, places, and two plans. The agent then asks the stay its questions.
 3. Swap, lock or remove anything, or type a request such as "make it cheaper".
 4. **Review and book.** Kabir drops out, and later the stay sells out during booking.
 
-**Start again** resets the demo. On a computer, **Make the next search fail** shows the error state.
+**Start again** resets the demo. On a computer, **Demo options** can make the next search fail, which shows the error state.
 
 ## How it works
 
