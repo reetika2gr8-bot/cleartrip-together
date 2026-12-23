@@ -6,17 +6,16 @@ import { phrases } from './engine/intent'
 import type { AgentState, Trip } from './engine/types'
 import { setTrip } from './store'
 
-const BIG_STAR = 'M14.5 8.7C16.08 14.17 17.83 15.92 23.3 17.5C17.83 19.08 16.08 20.83 14.5 26.3C12.92 20.83 11.17 19.08 5.699999999999999 17.5C11.17 15.92 12.92 14.17 14.5 8.7Z'
-const SMALL_STAR = 'M24.2 4.6C24.81 6.71 25.49 7.39 27.599999999999998 8C25.49 8.61 24.81 9.29 24.2 11.4C23.59 9.29 22.91 8.61 20.8 8C22.91 7.39 23.59 6.71 24.2 4.6Z'
+const BIG_STAR = 'M13.5 6C15.42 13.97 17.53 16.08 25.5 18C17.53 19.92 15.42 22.03 13.5 30C11.58 22.03 9.47 19.92 1.5 18C9.47 16.08 11.58 13.97 13.5 6Z'
+const SMALL_STAR = 'M25.5 1.7999999999999998C26.30 5.12 27.18 6.00 30.5 6.8C27.18 7.60 26.30 8.48 25.5 11.8C24.70 8.48 23.82 7.60 20.5 6.8C23.82 6.00 24.70 5.12 25.5 1.7999999999999998Z'
 
 /** Clara's mark: two stars. They twinkle when still, and turn while Clara works. */
 export function AgentMark({ state = 'done', size = 28 }: { state?: AgentState; size?: number }) {
   const id = useId()
   return (
     <svg className={'mark ' + state} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <defs><linearGradient id={id} x1=".05" y1=".05" x2=".95" y2=".95"><stop stopColor="#ffa03c" /><stop offset=".5" stopColor="#ff5a24" /><stop offset="1" stopColor="#f0256b" /></linearGradient></defs>
-      <rect width="32" height="32" rx="10" fill={`url(#${id})`} />
-      <g fill="#fff" stroke="#fff" strokeLinejoin="round"><path className="star" d={BIG_STAR} strokeWidth="1.200" /><path className="star small" d={SMALL_STAR} strokeWidth=".8" /></g>
+      <defs><linearGradient id={id} gradientUnits="userSpaceOnUse" x1="3" y1="3" x2="29" y2="29"><stop stopColor="#ffa03c" /><stop offset=".5" stopColor="#ff5a24" /><stop offset="1" stopColor="#f0256b" /></linearGradient></defs>
+      <g fill={`url(#${id})`} stroke={`url(#${id})`} strokeLinejoin="round"><path className="star" d={BIG_STAR} strokeWidth="1.6" /><path className="star small" d={SMALL_STAR} strokeWidth="1.2" /></g>
     </svg>
   )
 }
