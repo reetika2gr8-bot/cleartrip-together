@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUp, BadgePercent, BedDouble, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, House, Link2, LoaderCircle, MessageCircle, Moon, Pencil, RefreshCw, Route, Ticket, Users, X, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowUp, BadgePercent, BedDouble, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, EyeOff, House, LoaderCircle, MessageCircle, Moon, Pencil, RefreshCw, Route, Ticket, Users, X, Zap } from 'lucide-react'
 import { CARS, DATES, DESTS, PLACES, SET_ASIDE, STARTER, STAYS, STORIES, TRAINS, WISHES } from './engine/data'
 import { active, allConfirmed, andList, costs, driveHours, findOptions, gapOf, makeMembers, planFor, readyToBook, roomText, rupees, stayStatus, tasteClash, wishMet, wishRows, without } from './engine/engine'
 import { understand } from './engine/intent'
@@ -137,7 +137,13 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
   const end = useRef<HTMLDivElement>(null)
   const replied = active(t).filter((m) => m.responded).length
   const enough = replied >= Math.min(4, active(t).length)
-  useEffect(() => { if (getTrip().prompt) end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }) }, [t.chatStep, enough, thinking, problem])
+  useEffect(() => {
+    if (!getTrip().prompt) return
+    // Go to the newest part, but keep the top of Clara's summary in view on short phones.
+    const box = end.current?.parentElement, brief = box?.querySelector<HTMLElement>('.brief')
+    if (box && brief) box.scrollTo({ top: Math.min(box.scrollHeight, brief.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 12), behavior: 'smooth' })
+    else end.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
+  }, [t.chatStep, enough, thinking, problem])
 
   const send = (raw: string) => {
     if (!raw.trim()) return
@@ -159,10 +165,21 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
 
   const read = t.prompt ? understand(t.prompt) : null
   const fresh = !t.prompt && !problem
+  const place = read?.named.length ? read.named.map((x) => DESTS[x].name).join(' or ') : 'Not decided yet'
+  // Label, value, and whether Clara filled it in because the message didn't say.
+  const facts: [string, string, boolean][] = read ? [
+    ['Who', `${active(t).length} friends`, !read.size && active(t).length === 6],
+    ['Where', place, false],
+    ['From', 'Guwahati', !/guwahati/i.test(t.prompt)],
+    ['How long', '3 days', !read.days],
+    ...(read.interests.length ? [['You want', andList(read.interests).replace(/^./, (c) => c.toUpperCase()), false] as [string, string, boolean]] : []),
+    ['Pace', t.pace === 'relaxed' ? 'Little driving' : 'See a lot', t.pace === 'relaxed' && !/driv|travelling|relax|easy|slow/i.test(t.prompt)],
+  ] : []
+  const rewrite = () => { setText(t.prompt); setSheet(null); setTrip((x) => ({ ...x, prompt: '', chatStep: 'empty' })) }
   const status: [AgentState, string] = thinking ? ['working', 'Reading your message']
     : problem ? ['needs', 'I need a bit more to go on']
     : t.chatStep === 'empty' ? ['idle', 'Ready when you are']
-    : t.chatStep === 'understood' ? ['needs', 'How should I ask everyone?']
+    : t.chatStep === 'understood' ? ['needs', 'Did I get this right?']
     : t.chatStep === 'dated' ? ['needs', 'Shall I compare where to go?']
     : enough ? ['needs', 'I compared both dates. Pick one']
     : ['working', `Collecting details, ${replied} of ${active(t).length} in`]
@@ -173,11 +190,14 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
       <div className="scroll chat">
         {fresh && <div className="opener"><AgentMark size={40} state="idle" /><div className="bubble agent"><b>Where would you like to go?</b><p>Tell me who's coming, how long you have, and what you enjoy. If you haven't picked a place, I'll help you choose.</p></div></div>}
         {problem && <div className="bubble agent bad" role="alert">{problem}</div>}
-        {t.prompt && <div className="bubble me"><ReadText text={t.prompt} /></div>}
+        {t.prompt && (thinking || t.chatStep === 'understood') && <div className="bubble me"><ReadText text={t.prompt} /></div>}
         {t.chatStep !== 'empty' && !thinking && <>
-          <div className="agent-block"><p>I picked these out of your message. Tap to correct anything.</p>
-            <div className="chips"><span className="chip fixed">From Guwahati</span><span className="chip fixed">{read?.named.length ? `${read.named.map((x) => DESTS[x].name).join(' or ')}${read.named.length > 1 ? '?' : ''}` : 'Place not decided'}</span><button className="chip" onClick={() => setSheet('edit')}>{active(t).length} friends <Pencil size={13} /></button><span className="chip fixed">3 days there</span><button className="chip" onClick={() => setSheet('edit')}>{t.pace === 'relaxed' ? 'Little driving' : 'See a lot'} <Pencil size={13} /></button>{read?.interests.map((i) => <span key={i} className="chip fixed">{i[0].toUpperCase() + i.slice(1)}</span>)}</div>{read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}</div>
-          {t.chatStep === 'understood' && <div className="agent-block"><p>I still need dates, limits, what each of you wants to do, and where you've already been. Want friends to add their own? They can also just watch the plan come together.</p></div>}
+          {t.chatStep === 'understood' ? <div className="agent-block">
+            <section className="brief" aria-label="What Clara understood"><header><h2>Here's what I understood</h2><button className="link" onClick={() => setSheet('edit')}><Pencil size={14} /> Edit</button></header>
+              <dl>{facts.map(([k, v, guess]) => <div key={k}><dt>{k}</dt><dd>{v}{guess && <small> My guess</small>}</dd></div>)}</dl></section>
+            {read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}
+            <p><b>Next, let's ask your friends.</b> I need everyone's dates, budget and wishes before I plan.</p>
+          </div> : <button className="brief-line" onClick={() => setSheet('edit')}><span className="grow"><b>{active(t).length} friends, 3 days</b><small>{place}</small></span>Edit</button>}
         </>}
         {(t.chatStep === 'replies' || t.chatStep === 'dated') && <div className="agent-block"><p><b>{replied} of {active(t).length}</b> have added their details.</p>
           <ul className="replies">{active(t).map((m) => <li key={m.id} className={m.responded ? 'yes' : ''}><Avatar name={m.name} dim={!m.responded} /><div className="grow"><b>{m.name}</b>{m.responded && (m.wishes.length > 0 || m.been.length > 0) && <small>{m.wishes.length ? `Wants ${andList(m.wishes.map((w) => WISHES[w].short))}` : ''}{m.been.length ? `${m.wishes.length ? '. ' : ''}Been to ${andList(m.been.map((d) => DESTS[d].name))}` : ''}</small>}</div>{m.responded ? <Check size={16} /> : m.id === 'zoya' ? <button className="link" onClick={() => openFriend('zoya')}>Open Zoya's phone</button> : <small>Waiting</small>}</li>)}</ul></div>}
@@ -189,17 +209,19 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
       <div className="dock">
         {t.chatStep === 'empty' || problem ? <>{fresh && !text && <button className="example" onClick={() => send(STARTER)}><b>Use this example</b>“{STARTER}”</button>}<form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Or type your own idea" aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form></>
           : t.chatStep === 'dated' ? <button className="btn" onClick={() => { if (!t.members.find((m) => m.id === 'zoya')?.responded) later(1500, () => reply('zoya')); go('where') }}>Compare where to go</button>
-          : t.chatStep === 'understood' && !thinking ? <><button className="btn" onClick={() => setSheet('share')}><Link2 size={17} /> Share with friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for everyone</button></> : <p className="hint center">Nothing is booked until you say so.</p>}
+          : t.chatStep === 'understood' && !thinking ? <><button className="btn" onClick={() => setSheet('share')}><Users size={18} /> Ask my friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for them</button></> : <p className="hint center">Nothing is booked until you say so.</p>}
       </div>
 
-      {sheet === 'edit' && <Sheet title="Trip basics" onClose={() => setSheet(null)} footer={<button className="btn" onClick={() => setSheet(null)}>Done</button>}>
+      {sheet === 'edit' && <Sheet title="Edit the trip" onClose={() => setSheet(null)} footer={<button className="btn" onClick={() => setSheet(null)}>Done</button>}>
         <div className="row spread"><b>Friends, including you</b><div className="stepper"><button aria-label="One fewer" disabled={active(t).length <= 4 || t.chatStep !== 'understood'} onClick={() => setTrip((x) => ({ ...x, members: makeMembers(x.members.length - 1) }))}>−</button><b aria-live="polite">{active(t).length}</b><button aria-label="One more" disabled={active(t).length >= 8 || t.chatStep !== 'understood'} onClick={() => setTrip((x) => ({ ...x, members: makeMembers(x.members.length + 1) }))}>+</button></div></div>
         {t.chatStep !== 'understood' && <p className="hint">The trip is already shared, so the group size is fixed. If someone drops out, tell me on the plan.</p>}
         <b>Pace</b><div className="chips">{(['relaxed', 'packed'] as const).map((p) => <button key={p} className={'chip ' + (t.pace === p ? 'on' : '')} aria-pressed={t.pace === p} onClick={() => setTrip((x) => ({ ...x, pace: p }))}>{p === 'relaxed' ? 'Little driving' : 'See a lot'}</button>)}</div>
+        {t.chatStep === 'understood' && <button className="link rewrite" onClick={rewrite}>Something else is wrong? Rewrite your message</button>}
       </Sheet>}
-      {sheet === 'share' && <Sheet title="Share the trip" onClose={() => setSheet(null)} footer={<div className="row"><button className="btn ghost" onClick={() => { setCopied(true); navigator.clipboard?.writeText(location.href.split('?')[0] + '?as=zoya').catch(() => {}) }}>{copied ? <><Check size={16} /> Copied</> : 'Copy link'}</button><button className="btn grow" onClick={share}>Send to the group</button></div>}>
-        <div className="message"><b>Three days away</b><p>I'm planning this one. Add your dates, budget, food and what you'd like to do. It takes a minute. After that you can just watch the plan, or tell me if you want to help.</p></div>
-        <ul className="ticks"><li><Check size={16} /> Everyone sees changes as they happen</li><li><Check size={16} /> Budgets stay private</li><li><Check size={16} /> Only people you allow can edit</li></ul>
+      {sheet === 'share' && <Sheet title="Ask your friends" onClose={() => setSheet(null)} footer={<div className="row"><button className="btn ghost" onClick={() => { setCopied(true); navigator.clipboard?.writeText(location.href.split('?')[0] + '?as=zoya').catch(() => {}) }}>{copied ? <><Check size={16} /> Copied</> : 'Copy link'}</button><button className="btn grow" onClick={share}>Send to the group</button></div>}>
+        <p>They'll get this message with a link.</p>
+        <div className="message"><b>Three days away, are you in?</b><p>Add your dates, budget, food and what you'd like to do. It takes a minute, and Clara plans the rest.</p></div>
+        <ul className="ticks"><li><EyeOff size={17} /> Budgets stay private, even from you</li><li><Users size={17} /> Everyone can follow the plan as it changes</li></ul>
         <p className="hint">Sending is simulated. The copied link opens Zoya's view in another tab of this browser.</p>
       </Sheet>}
       {sheet === 'self' && <SelfAnswer onClose={() => setSheet(null)} />}
@@ -214,7 +236,7 @@ function SelfAnswer({ onClose }: { onClose: () => void }) {
     setTrip((x) => ({ ...x, chatStep: 'replies', members: x.members.map((m) => ({ ...m, responded: true, limit: m.id === 'zoya' && n ? n : m.limit })) }))
     onClose()
   }
-  return <Sheet title="Answer for everyone" onClose={onClose} footer={<button className="btn" onClick={done}>Continue</button>}>
+  return <Sheet title="Answer for your friends" onClose={onClose} footer={<button className="btn" onClick={done}>Continue</button>}>
     <label className="lbl" htmlFor="tight">What's the tightest budget in the group?</label><div className="rupee-input"><span>₹</span><input id="tight" inputMode="numeric" value={limit} placeholder="Not sure" onChange={(e) => setLimit(e.target.value.replace(/[^\d,]/g, ''))} /></div>
     <p className="hint">Leave it empty if you don't know. I'll assume both sets of dates work, and friends can correct this later.</p></Sheet>
 }
