@@ -1,5 +1,5 @@
-import { CARS, DATES, DAYS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS } from './data'
-import type { CarId, CostLine, DiffRow, Member, PlaceId, Proposal, StayId, TrainId, Trip } from './types'
+import { CARS, DATES, DAYS, DESTS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS, WISHES } from './data'
+import type { CarId, CostLine, DestId, DiffRow, Member, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
 
 export const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
 
@@ -8,18 +8,18 @@ export const active = (t: Trip) => t.members.filter((m) => m.status === 'in')
 export function makeMembers(n: number): Member[] {
   return NAMES.slice(0, n).map((name, i) => ({
     id: name.toLowerCase(), name, role: i === 0 ? 'coordinator' : 'viewer', asksToHelp: false,
-    responded: i === 0, freeDates: ['jan', 'feb'], limit: null, food: 'No preference',
+    responded: i === 0, freeDates: ['jan', 'feb'], limit: null, food: 'No preference', wishes: i === 0 ? ['views', 'stars'] : [], been: [],
     status: 'in', approvedVersion: 0, seenVersion: 0,
   }))
 }
 
 export function newTrip(size = 6): Trip {
   return {
-    version: 1, stage: 'home', chatStep: 'empty', prompt: '', pace: 'relaxed', date: null,
+    version: 1, stage: 'home', chatStep: 'empty', prompt: '', destination: null, pace: 'relaxed', date: null,
     members: makeMembers(size),
     shortlist: ['sunrise', 'reiek', 'durtlang', 'stars', 'temple', 'hmuifang', 'vantawng'],
     places: [], planName: '', stay: 'hillcrest', rooms: fitRooms('hillcrest', size)!, car: fitCar(size),
-    train: 'ac3', buffer: 1000, locks: [], soldOut: [], dropoutDone: false,
+    train: 'ac3', buffer: 1000, locks: [], soldOut: [], stayOk: [], dropoutDone: false,
     booking: { train: 'none', stay: 'none' }, askedToConfirm: false, rechecking: false, feed: [],
   }
 }
@@ -42,7 +42,7 @@ export function fitCar(n: number): CarId {
 }
 
 export const roomText = (r: Trip['rooms']) =>
-  [r.triples && `${r.triples} triple`, r.doubles && `${r.doubles} double${r.doubles > 1 ? 's' : ''}`].filter(Boolean).join(', ')
+  [r.triples && `${r.triples} triple${r.triples > 1 ? 's' : ''}`, r.doubles && `${r.doubles} double${r.doubles > 1 ? 's' : ''}`].filter(Boolean).join(', ')
 
 export function costs(t: Trip): { lines: CostLine[]; total: number; each: number; bookable: number } {
   const n = active(t).length
@@ -50,7 +50,7 @@ export function costs(t: Trip): { lines: CostLine[]; total: number; each: number
   const entry = t.places.reduce((a, p) => a + PLACES[p].fee, 0)
   const carExtra = t.places.reduce((a, p) => a + PLACES[p].carExtra, 0)
   const lines: CostLine[] = [
-    { key: 'train', label: 'Train, both ways', detail: `${TRAINS[t.train].name}, ${rupees(TRAINS[t.train].fare)} each`, total: TRAINS[t.train].fare * n, shared: false, bookable: true },
+    { key: 'train', label: `${TRAINS[t.train].trip}, both ways`, detail: `${TRAINS[t.train].name}, ${rupees(TRAINS[t.train].fare)} each`, total: TRAINS[t.train].fare * n, shared: false, bookable: true },
     { key: 'stay', label: 'Stay, 2 nights', detail: roomText(t.rooms), total: (t.rooms.doubles * s.double + t.rooms.triples * s.triple) * NIGHTS, shared: true, bookable: s.bookable },
     { key: 'car', label: 'Car and driver, 3 days', detail: CARS[t.car].name, total: CARS[t.car].perDay * DAYS + carExtra, shared: true, bookable: false },
     { key: 'meals', label: 'Meals', detail: `${rupees(MEALS_PER_DAY)} a day each`, total: MEALS_PER_DAY * DAYS * n, shared: false, bookable: false },
@@ -76,7 +76,7 @@ export function readyToBook(t: Trip): string | null {
   if (!fits(t)) return 'The rooms or car are too small for the group'
   if (t.soldOut.includes(t.stay)) return 'The stay has sold out'
   if (!STAYS[t.stay].bookable) return `${STAYS[t.stay].name} can't be booked on Cleartrip`
-  if (t.rechecking) return `${STAYS[t.stay].name} is checking the new rooms`
+  if (t.rechecking) return `${STAYS[t.stay].name} is checking the rooms`
   if (!allConfirmed(t)) return 'Waiting for friends to confirm this version'
   return null
 }
@@ -91,18 +91,39 @@ export function planFor(t: Trip, name: 'Scenic Escape' | 'Explore More'): Trip {
 
 export interface Slot { time: string; text: string; place?: PlaceId; note?: string }
 
-export function itinerary(t: Trip): { day: string; title: string; slots: Slot[] }[] {
+export function itinerary(t: Trip): { day: string; title: string; main?: boolean; slots: Slot[] }[] {
   const has = (p: PlaceId) => t.places.includes(p)
   const d = DATES[t.date ?? 'feb'].days
   const south = has('hmuifang') || has('vantawng')
   const sundayIsLast = (t.date ?? 'feb') === 'feb'
   const at = (p: PlaceId, time: string, note?: string): Slot[] => (has(p) ? [{ time, text: PLACES[p].name, place: p, note }] : [])
-  const reiek = (time: string) => at('reiek', time, 'One hour each way from Aizawl')
+  const reiek = (time: string, note = 'One hour each way from Aizawl') => at('reiek', time, note)
+  const fly = t.train === 'flight'
   const mid: Slot[] = [
     ...at('sunrise', '5:30 am'),
     ...(south ? [...at('hmuifang', '8:00 am', 'On the way south'), ...at('vantawng', '12:00 pm', 'Long drive back after this')] : reiek('9:30 am')),
-    { time: south ? '6:30 pm' : '4:00 pm', text: south ? 'Back at the stay' : 'Rest at the stay', note: south ? 'After about 7 hours of driving' : undefined },
+    // Flying in skips Friday's free afternoon, and the temple holds services on Sunday.
+    ...(fly && !south ? at('temple', '3:00 pm') : []),
+    { time: south ? '6:30 pm' : fly && has('temple') ? '4:30 pm' : '4:00 pm', text: south ? 'Back at the stay' : 'Rest at the stay', note: south ? 'After about 7 hours of driving' : undefined },
   ]
+  const middle = { day: d[2], main: true, title: south ? 'The long day south' : has('reiek') ? 'Reiek day' : 'Open day', slots: mid }
+  const sunday = sundayIsLast ? 'Most shops close on Sunday, so pack food on Saturday' : undefined
+  if (fly)
+    return [
+      {
+        day: d[1], title: 'Fly in', slots: [
+          { time: '12:20 pm', text: 'Flight from Guwahati', note: 'IndiGo, direct' }, { time: '1:30 pm', text: 'Land at Lengpui', note: 'Get Inner Line Permits at the airport. Carry ID' },
+          { time: '3:30 pm', text: 'Check in' }, ...at('durtlang', '4:30 pm', 'In time for sunset'), ...at('stars', '7:30 pm'),
+        ],
+      },
+      middle,
+      {
+        day: d[3], title: 'Fly home', slots: [
+          ...(south ? [...reiek('8:00 am', "Too tight before the flight. I'd drop one stop"), ...at('temple', '10:30 am', 'Services are on, so only from outside')] : [{ time: '8:30 am', text: 'Slow breakfast at the stay', note: sunday }]),
+          { time: '11:00 am', text: 'Leave for Lengpui' }, { time: '2:10 pm', text: 'Flight to Guwahati', note: 'Sample time' },
+        ],
+      },
+    ]
   return [
     { day: d[0], title: 'Night train', slots: [{ time: '7:00 pm', text: 'Train from Guwahati', note: '15609, overnight' }] },
     {
@@ -111,15 +132,95 @@ export function itinerary(t: Trip): { day: string; title: string; slots: Slot[] 
         { time: '11:00 am', text: 'Check in and rest' }, ...at('temple', '2:30 pm'), ...at('durtlang', '4:30 pm', 'In time for sunset'), ...at('stars', '7:30 pm'),
       ],
     },
-    { day: d[2], title: south ? 'The long day south' : has('reiek') ? 'Reiek day' : 'Open day', slots: mid },
+    middle,
     {
       day: d[3], title: 'Easy last day', slots: [
         ...(south ? reiek('8:30 am') : []),
-        { time: south ? '1:30 pm' : '10:00 am', text: 'Slow time at the stay', note: sundayIsLast ? 'Most shops close on Sunday, so pack food on Saturday' : undefined },
+        { time: south ? '1:30 pm' : '10:00 am', text: 'Slow time at the stay', note: sunday },
         { time: '4:00 pm', text: 'Leave for Sairang' }, { time: '7:00 pm', text: 'Train to Guwahati', note: '15610, overnight' },
       ],
     },
     { day: d[4], title: 'Home', slots: [{ time: '8:30 am', text: 'Reach Guwahati' }] },
+  ]
+}
+
+// ---------- What friends asked for ----------
+
+const EASY_HOURS = 8
+export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
+
+export function wishMet(t: Trip, w: Wish): boolean {
+  const has = (p: PlaceId) => t.places.includes(p)
+  switch (w) {
+    case 'views': return has('sunrise') || has('durtlang')
+    case 'stars': return has('stars')
+    case 'trek': return has('reiek')
+    case 'falls': return has('vantawng')
+    case 'culture': return has('temple')
+    case 'rest': return driveHours(t) <= EASY_HOURS
+  }
+}
+export const askedFor = (t: Trip, w: Wish) => active(t).filter((m) => m.wishes.includes(w)).map((m) => m.name)
+/** One row for each thing somebody asked for, with who asked and whether this plan has it. */
+export const wishRows = (t: Trip) => (Object.keys(WISHES) as Wish[]).map((w) => ({ wish: w, who: askedFor(t, w), met: wishMet(t, w) })).filter((r) => r.who.length)
+export const askers = (t: Trip) => active(t).filter((m) => m.wishes.length)
+/** People who get at least one of the things they asked for. */
+export const gotSomething = (t: Trip) => askers(t).filter((m) => m.wishes.some((w) => wishMet(t, w)))
+/** Wishes that were in the plan before a change and are gone after it. */
+export const lostWishes = (a: Trip, b: Trip) => wishRows(b).filter((r) => !r.met && wishMet(a, r.wish))
+
+/** Easy days and the waterfall can't both happen, so say who wants which and how to settle it. */
+export function tasteClash(t: Trip, easy: Trip) {
+  const rest = askedFor(t, 'rest'), falls = askedFor(t, 'falls')
+  if (!rest.length || !falls.length) return null
+  const leftOut = active(t).filter((m) => m.wishes.includes('falls') && !m.wishes.some((w) => w !== 'falls' && wishMet(easy, w))).map((m) => m.name)
+  const stillGet = active(t).filter((m) => m.wishes.includes('falls') && !leftOut.includes(m.name))
+    .map((m) => ({ name: m.name, gets: andList(m.wishes.filter((w) => w !== 'falls' && wishMet(easy, w)).map((w) => WISHES[w].short)) }))
+  return { rest, falls, leftOut, stillGet }
+}
+
+/** How well a destination suits this group. Someone having been there counts most. */
+export function destFit(t: Trip, id: DestId) {
+  const d = DESTS[id]
+  const been = active(t).filter((m) => m.been.includes(id)).map((m) => m.name)
+  const rows = wishRows(t).map((r) => ({ ...r, met: d.offers.includes(r.wish) }))
+  const people = askers(t).filter((m) => m.wishes.some((w) => d.offers.includes(w))).length
+  const each = d.each ?? costs(planFor(t, 'Scenic Escape')).each
+  return { been, rows, people, of: askers(t).length, each, over: Math.max(0, each - lowestLimit(t)), score: rows.reduce((a, r) => a + (r.met ? r.who.length : 0), 0) - been.length * 2 }
+}
+
+// ---------- The stay's answers ----------
+
+export type Reply = 'yes' | 'part' | 'none'
+export const stayStatus = (t: Trip, id: StayId): { check: 'confirmed' | 'listed' | 'unable'; text: string } => {
+  const s = STAYS[id]
+  if (s.check === 'listed' && t.stayOk.includes(id)) return { check: 'confirmed', text: 'Property confirmed' }
+  return { check: s.check, text: s.checkText }
+}
+
+/** What the agent asks a property for this group, and what came back. Every answer is sample data. */
+export function stayAnswers(t: Trip, id: StayId): { q: string; a: string; reply: Reply }[] {
+  const s = STAYS[id], n = active(t).length, ok = stayStatus(t, id).check === 'confirmed'
+  const rooms = (id === t.stay ? t.rooms : fitRooms(id, n)) ?? t.rooms
+  const d = DATES[t.date ?? 'feb'].days
+  const nights = `${d[1].split(' ')[1]} and ${d[2].slice(4)}`
+  const night = rupees(rooms.doubles * s.double + rooms.triples * s.triple)
+  const foods = [...new Set(active(t).map((m) => m.food).filter((f) => f !== 'No preference'))]
+  const food = foods.length ? foods.map((f) => `${f} dinner for ${andList(active(t).filter((m) => m.food === f).map((m) => m.name))}?`).join(' ') : 'Dinner at the stay?'
+  if (id === 'lodge') return [{ q: `Rooms for ${n} on ${nights}?`, a: 'Called twice, nobody picked up', reply: 'none' }, { q: 'Can it be booked here?', a: 'No, only at the lodge itself', reply: 'none' }]
+  if (id === 'tlangview') return [
+    { q: `Rooms for ${n} on ${nights}?`, a: ok ? `Yes, ${roomText(rooms)}` : 'Shown as free, no reply yet', reply: ok ? 'yes' : 'part' },
+    { q: 'Is the price right?', a: `${night} a night for all of you${ok ? '' : ', from the listing'}`, reply: ok ? 'yes' : 'part' },
+    { q: food, a: 'Has a restaurant. The menu is not confirmed', reply: 'part' },
+    { q: 'Hot water before sunrise?', a: 'No answer yet', reply: 'none' },
+  ]
+  return [
+    { q: `Rooms for ${n} on ${nights}?`, a: `Yes, ${roomText(rooms)}`, reply: 'yes' },
+    { q: 'Is the price right?', a: `Yes, ${night} a night for all of you`, reply: 'yes' },
+    { q: food, a: 'Yes, if you order by 4 pm', reply: 'yes' },
+    { q: 'Hot water before sunrise?', a: 'Only from 6 am, just after sunrise', reply: 'part' },
+    { q: 'Can bags stay after checkout?', a: 'Yes, until 4 pm. Rooms by 11 am', reply: 'yes' },
+    { q: 'A photo of the rooms, taken today?', a: 'Asked, not sent yet', reply: 'none' },
   ]
 }
 
@@ -136,7 +237,7 @@ export function diff(a: Trip, b: Trip): { changed: DiffRow[]; unchanged: string[
   row('stay', 'Stay', STAYS[a.stay].name, STAYS[b.stay].name, STAYS[b.stay].name)
   row('stay', 'Rooms', roomText(a.rooms), roomText(b.rooms), `Rooms: ${roomText(b.rooms)}`)
   row('car', 'Car', CARS[a.car].name, CARS[b.car].name, CARS[b.car].name)
-  row('train', 'Train', TRAINS[a.train].name, TRAINS[b.train].name, 'Both night trains')
+  row('train', 'Travel', TRAINS[a.train].name, TRAINS[b.train].name, b.train === 'flight' ? 'Both flights' : 'Both night trains')
   row('buffer', 'Buffer', `${rupees(a.buffer)} each`, `${rupees(b.buffer)} each`, `${rupees(b.buffer)} buffer each`)
   const gone = a.places.filter((p) => !b.places.includes(p))
   const added = b.places.filter((p) => !a.places.includes(p))
@@ -167,7 +268,7 @@ function refit(t: Trip, stay: StayId = t.stay): Partial<Trip> | null {
 export function findOptions(t: Trip, target = lowestLimit(t)): { within: Proposal[]; closest: Proposal; tried: number } {
   const locked = (p: string) => (t.locks as string[]).includes(p)
   const stays = (Object.keys(STAYS) as StayId[]).filter((s) => !t.soldOut.includes(s) && STAYS[s].bookable && (s === t.stay || !locked('stay')))
-  const trains: TrainId[] = locked('train') || t.booking.train === 'held' ? [t.train] : ['ac3', 'sleeper']
+  const trains: TrainId[] = locked('train') || t.booking.train === 'held' ? [t.train] : [...new Set<TrainId>([t.train, 'ac3', 'sleeper'])]
   const paid = t.places.filter((p) => PLACES[p].fee + PLACES[p].carExtra > 0 && !locked(p))
   const drops: PlaceId[][] = paid.reduce<PlaceId[][]>((sets, p) => [...sets, ...sets.map((s) => [...s, p])], [[]])
   const found: { p: Proposal; pain: number }[] = []
@@ -178,7 +279,7 @@ export function findOptions(t: Trip, target = lowestLimit(t)): { within: Proposa
       for (const drop of drops)
         for (const buffer of t.buffer > 500 ? [t.buffer, 500] : [t.buffer]) {
           const patch = { ...base, train, buffer, places: t.places.filter((x) => !drop.includes(x)) }
-          const pain = (stay !== t.stay ? 4 : 0) + (train !== t.train ? 6 : 0) + drop.length * 5 + (buffer !== t.buffer ? 8 : 0)
+          const pain = (stay !== t.stay ? 4 : 0) + (train !== t.train ? (t.train === 'flight' && train === 'sleeper' ? 7 : 6) : 0) + drop.length * 5 + (buffer !== t.buffer ? 8 : 0)
           found.push({ pain, p: propose(t, patch, '', '', '') })
         }
   }
@@ -212,8 +313,9 @@ export function swapStay(t: Trip, stay: StayId): Proposal {
 }
 
 export function swapTrain(t: Trip, train: TrainId): Proposal {
-  const p = propose(t, { train }, `Travel in ${TRAINS[train].name}`, TRAINS[train].note, `changed the train to ${TRAINS[train].name}`)
-  if (t.locks.includes('train')) p.blockedByLock = 'the train'
+  const fly = train === 'flight'
+  const p = propose(t, { train }, fly ? 'Fly instead' : `Travel in ${TRAINS[train].name}`, `${TRAINS[train].note}.`, fly ? 'changed the train to a flight' : `changed the travel to ${TRAINS[train].name}`)
+  if (t.locks.includes('train')) p.blockedByLock = 'the travel'
   return p
 }
 

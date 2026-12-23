@@ -1,10 +1,12 @@
 export type PlaceId = 'reiek' | 'durtlang' | 'temple' | 'stars' | 'sunrise' | 'hmuifang' | 'vantawng'
 export type StayId = 'hillcrest' | 'tlangview' | 'lodge'
 export type CarId = 'hatch' | 'mid' | 'suv' | 'two'
-export type TrainId = 'ac3' | 'sleeper'
+export type TrainId = 'ac3' | 'sleeper' | 'flight'
+export type DestId = 'aizawl' | 'nongjrong' | 'haflong'
+export type Wish = 'views' | 'stars' | 'rest' | 'trek' | 'falls' | 'culture'
 export type DateId = 'jan' | 'feb'
 export type Piece = 'stay' | 'car' | 'train' | PlaceId
-export type Stage = 'home' | 'chat' | 'places' | 'compare' | 'plan' | 'dropout' | 'review' | 'booked'
+export type Stage = 'home' | 'chat' | 'where' | 'travel' | 'places' | 'compare' | 'stay' | 'plan' | 'dropout' | 'review' | 'booked'
 
 export interface Member {
   id: string
@@ -17,6 +19,10 @@ export interface Member {
   /** Private: other people only ever see that "one traveller's limit" is affected. */
   limit: number | null
   food: string
+  /** Shared with the group, unlike the limit. */
+  wishes: Wish[]
+  /** Places this person has already visited. */
+  been: DestId[]
   status: 'in' | 'left'
   approvedVersion: number
   seenVersion: number
@@ -39,6 +45,7 @@ export interface Trip {
   stage: Stage
   chatStep: 'empty' | 'understood' | 'replies' | 'dated'
   prompt: string
+  destination: DestId | null
   pace: 'relaxed' | 'packed'
   date: DateId | null
   members: Member[]
@@ -52,6 +59,10 @@ export interface Trip {
   buffer: number
   locks: Piece[]
   soldOut: StayId[]
+  /** Stays that have answered the agent's questions about rooms. */
+  stayOk: StayId[]
+  /** The travel comparison has been shown, so going back to it skips the work. */
+  travelSeen?: boolean
   dropoutDone: boolean
   booking: { train: 'none' | 'held'; stay: 'none' | 'held' }
   askedToConfirm: boolean

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { X } from 'lucide-react'
+import { ExternalLink, X } from 'lucide-react'
 import { AgentMark } from './agent'
-import { PLACES, type Place } from './engine/data'
+import { creditFor, type Place, type Story } from './engine/data'
 import { rupees } from './engine/engine'
 import type { PlaceId } from './engine/types'
 
@@ -100,16 +100,28 @@ export function Scene({ kind }: { kind: Place['kind'] }) {
   )
 }
 
-export function Photo({ id }: { id: PlaceId }) {
-  const [ok, setOk] = useState(false)
+const PHOTOS = import.meta.glob<string>('./photos/*.jpg', { eager: true, query: '?url', import: 'default' })
+export const photoOf = (name: string): string | undefined => PHOTOS[`./photos/${name}.jpg`]
+
+/** A picture with its origin on it, so an AI image is never taken for a real one. */
+export function Photo({ name, kind = 'peak', children }: { name: string; kind?: Place['kind']; children?: ReactNode }) {
+  const src = photoOf(name), credit = creditFor(name)
   return (
     <div className="photo">
-      <Scene kind={PLACES[id].kind} />
-      <img src={`./photos/${id}.jpg`} alt="" hidden={!ok} onLoad={() => setOk(true)} onError={() => setOk(false)} />
-      {!ok && <span className="photo-tag">Illustration</span>}
+      {src ? <img src={src} alt="" /> : <Scene kind={kind} />}
+      {children && <div className="photo-text">{children}</div>}
+      <PhotoTag>{!src ? 'Illustration' : credit.url ? <a href={credit.url} target="_blank" rel="noreferrer">{credit.by}</a> : credit.by}</PhotoTag>
     </div>
   )
 }
+const PhotoTag = ({ children }: { children: ReactNode }) => <span className="photo-tag">{children}</span>
+
+export const Thumb = ({ name }: { name: string }) => { const src = photoOf(name); return src ? <img className="thumb" src={src} alt="" /> : null }
+
+/** What a real traveller wrote, summarised and linked. */
+export const StoryLine = ({ s }: { s: Story }) => (
+  <a className="story" href={s.url} target="_blank" rel="noreferrer"><span>{s.text}</span><small><b>{s.who}</b>, {s.when}. Read it on {s.site} <ExternalLink size={12} /></small></a>
+)
 
 /** Directions only. Labelled as a sketch because distances are not to scale. */
 export function MapSketch({ places }: { places: PlaceId[] }) {

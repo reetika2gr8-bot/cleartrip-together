@@ -7,7 +7,7 @@ A design concept for the Razorpay Design Builder assignment: an AI group travel 
 On a computer you see two phones: Aarav, who plans, and a friend, who follows along. On a phone, switch between them at the top.
 
 1. Aarav: **Plan a group trip**, use the example, then **Share with friends**.
-2. Zoya: add ₹9,000 as the limit. Pick dates on Aarav's phone, then find places and compare plans.
+2. Zoya: add ₹9,000 as the limit. Add what they'd like to do. Pick dates on Aarav's phone, compare where to go, then flights and trains, places, and two plans. The agent then asks the stay its questions.
 3. Swap, lock or remove anything, or type a request such as "make it cheaper".
 4. **Review and book.** Kabir drops out, and later the stay sells out during booking.
 
@@ -19,9 +19,9 @@ On a computer you see two phones: Aarav, who plans, and a friend, who follows al
 - `src/engine/intent.ts`: reads typed requests with rules. There is no language model.
 - `src/engine/data.ts`: the sample dataset, with sources for the facts that have one.
 - `src/store.ts`: one shared trip, saved in the browser and synced between tabs of the same browser. There is no server, so it does not sync between devices.
-- `src/coordinator.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
+- `src/coordinator.tsx`, `src/decide.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
 
-Photos: add `public/photos/<place id>.jpg` (for example `reiek.jpg`) to replace an illustration.
+Photos: replace `src/photos/<name>.jpg` (for example `reiek.jpg`) with your own, then change its credit in `CREDITS` in `src/engine/data.ts`. Pictures marked "AI image" were made with Figma AI. The temple photo is by Amishjnu (CC0, Wikimedia Commons).
 
 ## Run and deploy
 
@@ -29,4 +29,4 @@ Photos: add `public/photos/<place id>.jpg` (for example `reiek.jpg`) to replace 
 
 ## Limits
 
-One route (Guwahati to Aizawl), two sets of dates and groups of 4 to 8. Weather, road conditions and Sunday access to places are not checked.
+Three destinations to compare, but a full plan only for Guwahati to Aizawl, two sets of dates and groups of 4 to 8. Weather, road conditions and Sunday access to places are not checked.

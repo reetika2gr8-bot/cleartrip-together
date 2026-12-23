@@ -1,4 +1,4 @@
-import type { CarId, DateId, PlaceId, StayId, TrainId } from './types'
+import type { CarId, DateId, DestId, PlaceId, StayId, TrainId, Wish } from './types'
 
 // Everything here is sample data unless `source` names where a fact came from.
 
@@ -49,7 +49,7 @@ export const NIGHTS = 2
 export const DAYS = 3
 
 export const STAYS: Record<StayId, Stay> = {
-  hillcrest: { name: 'Hillcrest Homestay', area: 'Durtlang ridge', double: 2000, triple: 2500, doubles: 4, triples: 1, bookable: true, check: 'confirmed', checkText: 'Property confirmed the rooms', perks: ['Valley view', 'Breakfast'] },
+  hillcrest: { name: 'Hillcrest Homestay', area: 'Durtlang ridge', double: 2000, triple: 2500, doubles: 4, triples: 1, bookable: true, check: 'confirmed', checkText: 'Property confirmed', perks: ['Valley view', 'Breakfast'] },
   tlangview: { name: 'Tlang View Hotel', area: 'Central Aizawl', double: 2800, triple: 3500, doubles: 6, triples: 2, bookable: true, check: 'listed', checkText: 'Listed, not confirmed yet', perks: ['Lift', 'Restaurant'] },
   lodge: { name: 'State tourist lodge', area: 'Aizawl', double: 1400, triple: 1900, doubles: 4, triples: 2, bookable: false, check: 'unable', checkText: "Couldn't confirm by phone", perks: ['Government run', 'Basic rooms'] },
 }
@@ -61,10 +61,13 @@ export const CARS: Record<CarId, { name: string; seats: number; perDay: number }
   two: { name: 'SUV and small car', seats: 10, perDay: 6200 },
 }
 
-export const TRAINS: Record<TrainId, { name: string; fare: number; note: string }> = {
-  ac3: { name: 'AC 3 Tier', fare: 1600, note: 'Air-conditioned, bedding provided' },
-  sleeper: { name: 'Sleeper', fare: 600, note: 'No air conditioning, bring a blanket' },
+/** Every way of getting there. `fare` is both ways for one person. */
+export const TRAINS: Record<TrainId, { name: string; trip: string; fare: number; note: string; times: string }> = {
+  ac3: { name: 'AC 3 Tier', trip: 'Night train', fare: 1600, note: 'Air-conditioned, bedding provided', times: '7:00 pm to 8:30 am' },
+  sleeper: { name: 'Sleeper', trip: 'Night train', fare: 600, note: 'No air conditioning, bring a blanket', times: '7:00 pm to 8:30 am' },
+  flight: { name: 'Direct flight', trip: 'Flight', fare: 7662, note: 'IndiGo, 1 hr 10 min to Lengpui airport', times: '12:20 pm to 1:30 pm' },
 }
+export const FLIGHT_SOURCE = 'https://www.cleartrip.com/flight-schedule/guwahati-aizawl-flights.html'
 
 export const MEALS_PER_DAY = 500
 export const PERMIT = 300
@@ -77,15 +80,82 @@ export const DATES: Record<DateId, { label: string; short: string; moon: string;
 export const NAMES = ['Aarav', 'Meera', 'Kabir', 'Zoya', 'Dev', 'Lalit', 'Tara', 'Imran']
 
 /** Sample replies, used when nobody fills in a friend's form by hand. */
-export const SAMPLE_REPLIES: Record<string, { freeDates: DateId[]; limit: number | null; food: string }> = {
-  meera: { freeDates: ['jan', 'feb'], limit: 12000, food: 'Vegetarian' },
-  kabir: { freeDates: ['jan', 'feb'], limit: null, food: 'No preference' },
-  zoya: { freeDates: ['jan', 'feb'], limit: 9000, food: 'No preference' },
-  dev: { freeDates: ['feb'], limit: 10000, food: 'No preference' },
-  lalit: { freeDates: ['jan', 'feb'], limit: null, food: 'Vegetarian' },
-  tara: { freeDates: ['jan', 'feb'], limit: null, food: 'No preference' },
-  imran: { freeDates: ['jan', 'feb'], limit: 11000, food: 'Halal' },
+export const SAMPLE_REPLIES: Record<string, { freeDates: DateId[]; limit: number | null; food: string; wishes: Wish[]; been: DestId[] }> = {
+  meera: { freeDates: ['jan', 'feb'], limit: 12000, food: 'Vegetarian', wishes: ['views', 'rest'], been: ['nongjrong'] },
+  kabir: { freeDates: ['jan', 'feb'], limit: null, food: 'No preference', wishes: ['trek'], been: [] },
+  zoya: { freeDates: ['jan', 'feb'], limit: 9000, food: 'No preference', wishes: ['stars'], been: [] },
+  dev: { freeDates: ['feb'], limit: 10000, food: 'No preference', wishes: ['falls', 'trek'], been: ['haflong'] },
+  lalit: { freeDates: ['jan', 'feb'], limit: null, food: 'Vegetarian', wishes: ['rest'], been: ['nongjrong'] },
+  tara: { freeDates: ['jan', 'feb'], limit: null, food: 'No preference', wishes: ['culture'], been: [] },
+  imran: { freeDates: ['jan', 'feb'], limit: 11000, food: 'Halal', wishes: ['views'], been: [] },
 }
 
 export const STARTER =
-  "We are six friends planning a three-day trip to Aizawl from Guwahati. We want beautiful scenic places, sunrise, sunset and stargazing. We don't want to spend most of our trip travelling between places. Help us plan everything."
+  "We are six friends planning a three-day trip from Guwahati. We're stuck between Aizawl and Nongjrong. We want beautiful scenic places, sunrise, sunset and stargazing. We don't want to spend most of our trip travelling between places. Help us plan everything."
+
+// ---------- What friends can ask for ----------
+
+export const WISHES: Record<Wish, { label: string; short: string }> = {
+  views: { label: 'Sunrise and sunset', short: 'sunrise and sunset' },
+  stars: { label: 'Stargazing', short: 'stargazing' },
+  rest: { label: 'Easy days', short: 'easy days' },
+  trek: { label: 'A trek', short: 'a trek' },
+  falls: { label: 'A waterfall', short: 'a waterfall' },
+  culture: { label: 'Local places', short: 'local places' },
+}
+
+// ---------- Where to go ----------
+
+/** A real person's published account, summarised in our words and always linked. */
+export interface Story { who: string; when: string; text: string; url: string; site: string }
+
+export interface Destination {
+  name: string
+  state: string
+  line: string
+  journey: string
+  journeyNote: string
+  /** Sample estimate for each person, or null when it comes from the plan itself. */
+  each: number | null
+  season: string
+  offers: Wish[]
+  stories: Story[]
+}
+
+export const DESTS: Record<DestId, Destination> = {
+  aizawl: {
+    name: 'Aizawl', state: 'Mizoram', line: 'A hill city, with cliffs, stars and a sunset ridge close by',
+    journey: 'One night by train', journeyNote: 'You sleep through it, both ways', each: null, season: 'Dry and clear in February', offers: ['views', 'stars', 'rest', 'trek', 'falls', 'culture'],
+    stories: [
+      { who: 'Aravind Gundumane', when: 'Nov 2022', text: 'Had one clear, vivid evening, while others were misty or wet. Found almost everything shut on Sunday.', url: 'https://aravindgundumane.com/2022/11/best-places-to-visit-in-aizawl', site: 'aravindgundumane.com' },
+      { who: 'Suvendu Rout', when: 'Visited Mar 2023', text: 'Ran out of time for Durtlang and listed it as the view to go back for.', url: 'https://stampedmoments.com/?p=26675', site: 'stampedmoments.com' },
+    ],
+  },
+  nongjrong: {
+    name: 'Nongjrong', state: 'Meghalaya', line: 'A village above a valley that fills with cloud at sunrise',
+    journey: 'About 4 hours by road', journeyNote: 'Four hours back as well, in daylight', each: 6900, season: 'Best from October to May', offers: ['views', 'stars'],
+    stories: [{ who: 'Outlook Traveller', when: 'Guide', text: 'A hilltop viewpoint about 60 km from Shillong, known for sunrise over a sea of clouds.', url: 'https://www.outlooktraveller.com/amp/story/destinations/india/a-guide-to-nongjrong-meghalayas-hidden-gem', site: 'outlooktraveller.com' }],
+  },
+  haflong: {
+    name: 'Haflong', state: 'Assam', line: 'A quiet hill town around a lake',
+    journey: '333 km by road', journeyNote: 'Or by train, through Lumding', each: 7900, season: 'Cloud over the town in the morning', offers: ['views', 'rest'],
+    stories: [{ who: 'Dima Hasao district', when: 'Official site', text: 'Lists the ways to reach Haflong by road and rail, with distances.', url: 'https://dimahasao.assam.gov.in/information-and-services/how-reach', site: 'dimahasao.assam.gov.in' }],
+  },
+}
+
+/** Traveller accounts for single places. Places without one say so on the card. */
+export const STORIES: Partial<Record<PlaceId, Story>> = {
+  reiek: { who: 'Suraj Kumar Nath', when: 'Jun 2019', text: 'Went with eight college friends. The fog cleared at the top, and the wind was strong enough to take a cap.', url: 'https://rootsandleisure.com/?p=17018', site: 'rootsandleisure.com' },
+  vantawng: { who: 'Aravind Gundumane', when: 'Nov 2022', text: 'The last 4 to 5 km is a narrow concrete road, and a tyre slipped off its edge. Nobody else was there.', url: 'https://aravindgundumane.com/2022/11/vantawng-and-tuirihiau-waterfalls-mizoram', site: 'aravindgundumane.com' },
+  temple: { who: 'Aravind Gundumane', when: 'Nov 2022', text: 'Found it calm, with twelve main doors.', url: 'https://aravindgundumane.com/2022/11/best-places-to-visit-in-aizawl', site: 'aravindgundumane.com' },
+  durtlang: { who: 'Suvendu Rout', when: 'Visited Mar 2023', text: 'Missed it, and listed it for next time because of the wide view.', url: 'https://stampedmoments.com/?p=26675', site: 'stampedmoments.com' },
+}
+
+/**
+ * Where each picture came from. To use your own, replace src/photos/<name>.jpg and
+ * change its line here to your name.
+ */
+export const CREDITS: Record<string, { by: string; url?: string }> = {
+  temple: { by: 'Photo: Amishjnu, CC0', url: 'https://commons.wikimedia.org/wiki/File:Solomon_Temple_Aizawl_2.jpg' },
+}
+export const creditFor = (name: string) => CREDITS[name] ?? { by: 'AI image' }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, CircleAlert } from 'lucide-react'
-import { DATES, STAYS } from './engine/data'
-import { active, costs, driveHours, gapOf, rupees } from './engine/engine'
+import { ArrowLeft, Check, ChevronDown, CircleAlert } from 'lucide-react'
+import { DATES, STAYS, TRAINS } from './engine/data'
+import { active, costs, askers, driveHours, gapOf, gotSomething, rupees, stayStatus } from './engine/engine'
 import { phrases } from './engine/intent'
 import type { AgentState, Trip } from './engine/types'
 import { setTrip } from './store'
@@ -31,11 +31,18 @@ export function AgentStrip({ state, text, progress, publish }: { state: AgentSta
   )
 }
 
+export const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () => void; sub?: string; agent: [state: AgentState, text: string, progress?: number] }) => (<>
+  <header className="top">{onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}<div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div></header>
+  <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />
+</>)
+
+export const AiPick = () => <span className="suggested">Agent's pick</span>
+
 export type Step = [doing: string, found: string]
 
 /** Moves through a list of steps at a readable pace. */
-export function useSteps(count: number, ms: number) {
-  const [step, setStep] = useState(0)
+export function useSteps(count: number, ms: number, skip = false) {
+  const [step, setStep] = useState(skip ? count : 0)
   useEffect(() => {
     if (step >= count) return
     const id = window.setTimeout(() => setStep(step + 1), ms)
@@ -67,8 +74,10 @@ export function planSteps(t: Trip): Step[] {
   const d = DATES[t.date ?? 'feb'], gap = gapOf(t), n = active(t).length
   return [
     ['Dates', `${active(t).filter((m) => m.freeDates.includes(t.date ?? 'feb')).length} of ${n} are free on ${d.short}. ${d.moon}`],
+    ...(askers(t).length ? [['Wishes', `${gotSomething(t).length} of ${askers(t).length} people get something they asked for`] as Step] : []),
+    ['Getting there', `${TRAINS[t.train].trip}, ${rupees(TRAINS[t.train].fare)} each both ways`],
     ['Driving', `About ${driveHours(t)} hours across three days, for ${t.places.length} stops`],
-    ['Stay', `${STAYS[t.stay].name}: ${t.rechecking ? 'asking about the new rooms' : STAYS[t.stay].checkText.toLowerCase()}`],
+    ['Stay', `${STAYS[t.stay].name}: ${t.rechecking ? 'asking about the rooms' : stayStatus(t, t.stay).text.toLowerCase()}`],
     ['Cost', `${rupees(costs(t).total)} split between ${n}, with ${rupees(t.buffer)} each set aside`],
     ['Limits', gap ? `${rupees(gap)} over one traveller's limit` : 'Inside every limit friends have shared'],
   ]

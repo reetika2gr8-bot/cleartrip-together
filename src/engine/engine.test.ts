@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { active, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
+import { active, destFit, itinerary, lostWishes, stayAnswers, stayStatus, tasteClash, wishMet, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
 import { ask, phrases, understand } from './intent'
-import { STARTER } from './data'
+import { SAMPLE_REPLIES, STARTER } from './data'
 
 const base = () => {
   const t = newTrip(6)
@@ -92,7 +92,7 @@ describe('rules', () => {
 
 describe('understanding text', () => {
   it('reads the starter prompt', () => {
-    expect(understand(STARTER)).toMatchObject({ size: 6, days: 3, destination: 'Aizawl', origin: 'Guwahati', pace: 'relaxed' })
+    expect(understand(STARTER)).toMatchObject({ size: 6, days: 3, named: ['aizawl', 'nongjrong'], origin: 'Guwahati', pace: 'relaxed' })
   })
   it('handles short requests', () => {
     expect(ask(base(), 'Kabir can\'t come').leave).toBe('kabir')
@@ -107,12 +107,57 @@ describe('what the agent shows of its work', () => {
   it('marks only the words it used and keeps the message intact', () => {
     const p = phrases(STARTER)
     expect(p.map((x) => x.text).join('')).toBe(STARTER)
-    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['six friends', 'three-day', 'to Aizawl', 'from Guwahati', 'sunrise', 'stargazing']))
+    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['six friends', 'three-day', 'Aizawl', 'Nongjrong', 'from Guwahati', 'sunrise', 'stargazing']))
     expect(phrases('hello there').some((x) => x.hit)).toBe(false)
   })
   it('reports how many combinations it really compared', () => {
     const all = findOptions(base(), Infinity).tried
     expect(all).toBeGreaterThan(1)
     expect(findOptions({ ...base(), locks: ['stay', 'train'] }, Infinity).tried).toBeLessThan(all)
+  })
+})
+
+describe('choices before the plan', () => {
+  const group = () => {
+    const t = base()
+    t.members = t.members.map((m) => ({ ...m, ...SAMPLE_REPLIES[m.id], responded: true }))
+    return t
+  }
+  it('prefers the place that is new to everyone', () => {
+    const t = group()
+    expect(destFit(t, 'nongjrong').been).toEqual(['Meera', 'Lalit'])
+    expect(destFit(t, 'aizawl').score).toBeGreaterThan(destFit(t, 'nongjrong').score)
+    expect(destFit(t, 'aizawl').each).toBe(8500)
+  })
+  it('shows what flying does to the whole trip, and can go back', () => {
+    const fly = swapTrain(base(), 'flight')
+    expect(fly).toMatchObject({ after: 14562, gap: 5562 })
+    const back = findOptions(fly.next).within[0]
+    expect(back.next.train).toBe('ac3')
+    expect(back.after).toBe(8500)
+    expect(findOptions(base()).within.some((p) => p.next.train === 'flight')).toBe(false)
+  })
+  it('keeps every chosen place in the itinerary, by train or by air', () => {
+    for (const name of ['Scenic Escape', 'Explore More'] as const)
+      for (const train of ['ac3', 'flight'] as const) {
+        const t = planFor({ ...base(), train }, name)
+        expect(itinerary(t).flatMap((d) => d.slots.flatMap((x) => x.place ?? [])).sort()).toEqual([...t.places].sort())
+      }
+  })
+  it('settles easy days against the waterfall and says who still gets what', () => {
+    const t = group()
+    expect(tasteClash(t, planFor(t, 'Scenic Escape'))).toMatchObject({ rest: ['Meera', 'Lalit'], falls: ['Dev'], leftOut: [], stillGet: [{ name: 'Dev', gets: 'a trek' }] })
+    expect(wishMet(planFor(t, 'Explore More'), 'rest')).toBe(false)
+  })
+  it('names the wish a change takes away', () => {
+    const p = togglePlace(group(), 'reiek')
+    expect(lostWishes(p.base, p.next)).toMatchObject([{ wish: 'trek', who: ['Kabir', 'Dev'] }])
+  })
+  it('asks the stay about this group, and never calls a listing confirmed', () => {
+    const t = group()
+    expect(stayAnswers(t, 'hillcrest').some((x) => x.q === 'Vegetarian dinner for Meera and Lalit?')).toBe(true)
+    expect(stayStatus(t, 'tlangview').check).toBe('listed')
+    expect(stayStatus({ ...t, stayOk: ['tlangview'] }, 'tlangview').check).toBe('confirmed')
+    expect(stayStatus({ ...t, stayOk: ['lodge'] }, 'lodge').check).toBe('unable')
   })
 })

@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, House, Link2, LoaderCircle, Moon, Pencil, RefreshCw, Ticket, Users, X, Zap } from 'lucide-react'
-import { CARS, DATES, PLACES, SET_ASIDE, STARTER, STAYS } from './engine/data'
-import { active, allConfirmed, costs, driveHours, findOptions, gapOf, makeMembers, planFor, readyToBook, roomText, rupees, without } from './engine/engine'
+import { ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, House, Link2, LoaderCircle, Moon, Pencil, RefreshCw, Ticket, Users, X, Zap } from 'lucide-react'
+import { CARS, DATES, DESTS, PLACES, SET_ASIDE, STARTER, STAYS, STORIES, TRAINS, WISHES } from './engine/data'
+import { active, allConfirmed, andList, costs, driveHours, findOptions, gapOf, makeMembers, planFor, readyToBook, roomText, rupees, stayStatus, tasteClash, wishMet, wishRows, without } from './engine/engine'
 import { understand } from './engine/intent'
-import type { AgentState, DateId, PlaceId, Proposal, Trip } from './engine/types'
-import { AgentMark, AgentStrip, ReadText, Trail, Worked, useSteps, type Step } from './agent'
+import type { AgentState, DateId, PlaceId, Proposal, Trip, Wish } from './engine/types'
+import { AgentMark, AiPick, ReadText, Top, Trail, Worked, useSteps, type Step } from './agent'
+import { StayStep, Travel, Where } from './decide'
 import { PlanScreen, ProposalBody } from './plan'
 import { AGENT, agentLog, askToConfirm, commit, confirmPlan, later, log, reply, setTrip, simulateReplies, useTrip } from './store'
-import { Avatar, FeedWho, MapSketch, Money, Photo, Scene, Sheet, Delta } from './ui'
+import { Avatar, FeedWho, MapSketch, Money, Photo, Sheet, StoryLine, Thumb, Delta } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 
@@ -20,6 +21,9 @@ export function CoordinatorApp({ openFriend, failNext, onFailed }: { openFriend:
   const drop = (id: string) => { setLeaver(id); go('dropout') }
   switch (t.stage) {
     case 'chat': return <Chat onBack={toHome} openFriend={openFriend} />
+    case 'where': return <Where />
+    case 'travel': return <Travel />
+    case 'stay': return <StayStep />
     case 'places': return <Places failNext={failNext} onFailed={onFailed} />
     case 'compare': return <Compare />
     case 'dropout': return <DropOut id={leaver} />
@@ -54,7 +58,7 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
   const nope = () => { setToast('Not part of this concept'); window.setTimeout(() => setToast(''), 1600) }
   const started = t.stage !== 'home'
   const resume = started && (
-    <button className="card resume" onClick={onOpen}><Scene kind="peak" /><div className="grow"><b>Aizawl with {active(t).length - 1} friends</b><p>{t.stage === 'booked' ? 'Booked (simulated)' : t.planName ? `${t.planName} · ${rupees(costs(t).each)} each` : 'Picking up where you left off'}</p>{t.work && t.stage !== 'booked' && <p className="resume-agent"><AgentMark size={16} state={t.work.state} /> {t.work.text}</p>}</div><ChevronRight size={20} /></button>
+    <button className="card resume" onClick={onOpen}><Thumb name="aizawl" /><div className="grow"><b>{t.destination ? DESTS[t.destination].name : 'Trip'} with {active(t).length - 1} friends</b><p>{t.stage === 'booked' ? 'Booked (simulated)' : t.planName ? `${t.planName} · ${rupees(costs(t).each)} each` : 'Picking up where you left off'}</p>{t.work && t.stage !== 'booked' && <p className="resume-agent"><AgentMark size={16} state={t.work.state} /> {t.work.text}</p>}</div><ChevronRight size={20} /></button>
   )
   return (
     <div className="screen home">
@@ -79,14 +83,11 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
   )
 }
 
-const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () => void; sub?: string; agent: [state: AgentState, text: string, progress?: number] }) => (<>
-  <header className="top">{onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}<div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div></header>
-  <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />
-</>)
-
-const AiPick = () => <span className="suggested">Agent's pick</span>
-
 // ---------- 2. Conversation ----------
+
+const wishesFrom = (words: string[]): Wish[] => [...new Set(words.flatMap((w): Wish[] => (w === 'sunrise' || w === 'sunset' || w === 'scenic' ? ['views'] : w === 'stargazing' ? ['stars'] : w === 'trek' ? ['trek'] : [])))]
+/** Which places answer which wish. */
+const WISH_PLACE: Partial<Record<Wish, PlaceId[]>> = { views: ['sunrise', 'durtlang'], stars: ['stars'], trek: ['reiek'], falls: ['vantawng'], culture: ['temple'] }
 
 function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: string) => void }) {
   const t = useTrip()
@@ -105,11 +106,11 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
     const u = understand(raw)
     setText(''); setProblem('')
     if (!u.destination && !u.size && !u.days) { setProblem("I couldn't find a place or group size in that. Try something like “six of us, three days in Aizawl from Guwahati”."); return }
-    if (u.destination && u.destination !== 'Aizawl') { setProblem(`I only have sample trains and stays for Guwahati to Aizawl in this demo, so I can't plan ${u.destination} yet.`); return }
+    if (u.destination && !u.named.length) { setProblem(`I only have sample data for Aizawl, Nongjrong and Haflong in this demo, so I can't plan ${u.destination} yet.`); return }
     const size = Math.min(8, Math.max(4, u.size ?? 6))
     setThinking(true)
     setTrip((x) => ({ ...x, prompt: raw }))
-    later(900, () => { setThinking(false); setTrip((x) => ({ ...x, members: makeMembers(size).map((m, i) => (i === 0 && u.limit ? { ...m, limit: u.limit } : m)), pace: u.pace, chatStep: 'understood' })) })
+    later(900, () => { setThinking(false); setTrip((x) => ({ ...x, members: makeMembers(size).map((m, i) => (i === 0 ? { ...m, limit: u.limit, wishes: wishesFrom(u.interests) } : m)), pace: u.pace, chatStep: 'understood' })) })
   }
   const share = () => { setSheet(null); setTrip((x) => log({ ...x, chatStep: 'replies' }, 'Aarav', 'shared the trip')); simulateReplies() }
   const count = (d: DateId) => active(t).filter((m) => m.responded && m.freeDates.includes(d)).length
@@ -122,7 +123,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
     : problem ? ['needs', 'I need a bit more to go on']
     : t.chatStep === 'empty' ? ['idle', 'Ready when you are']
     : t.chatStep === 'understood' ? ['needs', 'How should I ask everyone?']
-    : t.chatStep === 'dated' ? ['needs', 'Shall I find places now?']
+    : t.chatStep === 'dated' ? ['needs', 'Shall I compare where to go?']
     : enough ? ['needs', 'I compared both dates. Pick one']
     : ['working', `Collecting details, ${replied} of ${active(t).length} in`]
 
@@ -136,11 +137,11 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
         {t.prompt && <div className="bubble me"><ReadText text={t.prompt} /></div>}
         {t.chatStep !== 'empty' && !thinking && <>
           <div className="agent-block"><p>I picked these out of your message. Tap to correct anything.</p>
-            <div className="chips"><span className="chip fixed">Guwahati to Aizawl</span><button className="chip" onClick={() => setSheet('edit')}>{active(t).length} friends <Pencil size={13} /></button><span className="chip fixed">3 days there</span><button className="chip" onClick={() => setSheet('edit')}>{t.pace === 'relaxed' ? 'Little driving' : 'See a lot'} <Pencil size={13} /></button>{read?.interests.map((i) => <span key={i} className="chip fixed">{i[0].toUpperCase() + i.slice(1)}</span>)}</div>{read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}</div>
-          {t.chatStep === 'understood' && <div className="agent-block"><p>I still need dates, and whether anyone has a firm limit. Want friends to add their own? They can also just watch the plan come together.</p></div>}
+            <div className="chips"><span className="chip fixed">From Guwahati</span><span className="chip fixed">{read?.named.length ? `${read.named.map((x) => DESTS[x].name).join(' or ')}${read.named.length > 1 ? '?' : ''}` : 'Place not decided'}</span><button className="chip" onClick={() => setSheet('edit')}>{active(t).length} friends <Pencil size={13} /></button><span className="chip fixed">3 days there</span><button className="chip" onClick={() => setSheet('edit')}>{t.pace === 'relaxed' ? 'Little driving' : 'See a lot'} <Pencil size={13} /></button>{read?.interests.map((i) => <span key={i} className="chip fixed">{i[0].toUpperCase() + i.slice(1)}</span>)}</div>{read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}</div>
+          {t.chatStep === 'understood' && <div className="agent-block"><p>I still need dates, limits, what each of you wants to do, and where you've already been. Want friends to add their own? They can also just watch the plan come together.</p></div>}
         </>}
         {(t.chatStep === 'replies' || t.chatStep === 'dated') && <div className="agent-block"><p><b>{replied} of {active(t).length}</b> have added their details.</p>
-          <ul className="replies">{active(t).map((m) => <li key={m.id} className={m.responded ? 'yes' : ''}><Avatar name={m.name} dim={!m.responded} /><span>{m.name}</span>{m.responded ? <Check size={16} /> : m.id === 'zoya' ? <button className="link" onClick={() => openFriend('zoya')}>Open Zoya's phone</button> : <small>Waiting</small>}</li>)}</ul></div>}
+          <ul className="replies">{active(t).map((m) => <li key={m.id} className={m.responded ? 'yes' : ''}><Avatar name={m.name} dim={!m.responded} /><div className="grow"><b>{m.name}</b>{m.responded && (m.wishes.length > 0 || m.been.length > 0) && <small>{m.wishes.length ? `Wants ${andList(m.wishes.map((w) => WISHES[w].short))}` : ''}{m.been.length ? `${m.wishes.length ? '. ' : ''}Been to ${andList(m.been.map((d) => DESTS[d].name))}` : ''}</small>}</div>{m.responded ? <Check size={16} /> : m.id === 'zoya' ? <button className="link" onClick={() => openFriend('zoya')}>Open Zoya's phone</button> : <small>Waiting</small>}</li>)}</ul></div>}
         {(t.chatStep === 'dated' || (t.chatStep === 'replies' && enough)) && <div className="agent-block"><p>{cant('jan').length ? `${cant('jan').join(' and ')} can't make the January dates.` : 'Two sets of dates could work.'} I also checked the moon, because it changes how many stars you'll see.</p>
           <div className="stack">{([best, best === 'feb' ? 'jan' : 'feb'] as DateId[]).map((d, i) => (
             <button key={d} className={'option ' + (t.date === d ? 'picked' : '')} aria-pressed={t.date === d} onClick={() => pick(d)}><Moon size={20} fill={d === 'feb' ? 'none' : 'currentColor'} /><div className="grow">{i === 0 && <AiPick />}<b>{DATES[d].label}</b><p>{count(d)} of {active(t).length} free · {DATES[d].moon}. {DATES[d].stars}.</p></div>{t.date === d && <Check size={20} />}</button>))}</div></div>}
@@ -148,7 +149,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
       </div>
       <div className="dock">
         {t.chatStep === 'empty' || problem ? <form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Six of us, three days in Aizawl…" aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
-          : t.chatStep === 'dated' ? <button className="btn" onClick={() => { if (!t.members.find((m) => m.id === 'zoya')?.responded) later(1500, () => reply('zoya')); go('places') }}>Find places</button>
+          : t.chatStep === 'dated' ? <button className="btn" onClick={() => { if (!t.members.find((m) => m.id === 'zoya')?.responded) later(1500, () => reply('zoya')); go('where') }}>Compare where to go</button>
           : t.chatStep === 'understood' && !thinking ? <><button className="btn" onClick={() => setSheet('share')}><Link2 size={17} /> Share with friends</button><button className="btn ghost" onClick={() => setSheet('self')}>I'll answer for everyone</button></> : <p className="hint center">Nothing is booked until you say so.</p>}
       </div>
 
@@ -158,7 +159,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
         <b>Pace</b><div className="chips">{(['relaxed', 'packed'] as const).map((p) => <button key={p} className={'chip ' + (t.pace === p ? 'on' : '')} aria-pressed={t.pace === p} onClick={() => setTrip((x) => ({ ...x, pace: p }))}>{p === 'relaxed' ? 'Little driving' : 'See a lot'}</button>)}</div>
       </Sheet>}
       {sheet === 'share' && <Sheet title="Share the trip" onClose={() => setSheet(null)} footer={<div className="row"><button className="btn ghost" onClick={() => { setCopied(true); navigator.clipboard?.writeText(location.href.split('?')[0] + '?as=zoya').catch(() => {}) }}>{copied ? <><Check size={16} /> Copied</> : 'Copy link'}</button><button className="btn grow" onClick={share}>Send to the group</button></div>}>
-        <div className="message"><b>Aizawl trip</b><p>I'm planning this one. Add your dates, budget and food in a minute. After that you can just watch the plan, or tell me if you want to help.</p></div>
+        <div className="message"><b>Three days away</b><p>I'm planning this one. Add your dates, budget, food and what you'd like to do. It takes a minute. After that you can just watch the plan, or tell me if you want to help.</p></div>
         <ul className="ticks"><li><Check size={16} /> Everyone sees changes as they happen</li><li><Check size={16} /> Budgets stay private</li><li><Check size={16} /> Only people you allow can edit</li></ul>
         <p className="hint">Sending is simulated. The copied link opens Zoya's view in another tab of this browser.</p>
       </Sheet>}
@@ -188,7 +189,7 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
     ['Looking for places', `Found ${Object.keys(PLACES).length + SET_ASIDE.length} around Aizawl`],
     ['Checking directions and drive times', "Reiek is west and Hmuifang is south, so they don't share a day"],
     ['Checking sun and moon', `${DATES[d].moon}. ${DATES[d].stars}`],
-    ['Checking stays and trains', 'One stay confirmed rooms for your dates. The night train leaves at 7 pm'],
+    ['Loading stays', `Three have rooms listed for ${DATES[d].short}. I'll check with them once you pick a plan`],
     ['Checking Sunday', 'Most shops close, so Sunday stays outdoors'],
   ]
   const [step, setStep] = useState(t.places.length ? checks.length : 0)
@@ -203,18 +204,19 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
   }, [step, failed, done, failNext, onFailed])
   const keep = (p: PlaceId) => setTrip((x) => ({ ...x, shortlist: x.shortlist.includes(p) ? x.shortlist.filter((y) => y !== p) : [...x.shortlist, p] }))
   const ids = Object.keys(PLACES) as PlaceId[]
+  const wants = (p: PlaceId) => active(t).filter((m) => m.wishes.some((w) => WISH_PLACE[w]?.includes(p))).map((m) => m.name)
   return (
     <div className="screen">
-      <Top title={done ? 'Places worth the drive' : 'Working on your trip'} onBack={() => go('chat')} sub={done ? `${t.shortlist.length} kept` : undefined}
-        agent={failed ? ['needs', 'I stopped. Stays and trains didn\'t load'] : done ? ['needs', `${total} checked. Keep what you like`] : ['working', checks[step][0], step / checks.length]} />
+      <Top title={done ? 'Places worth the drive' : 'Working on your trip'} onBack={() => go('travel')} sub={done ? `${t.shortlist.length} kept` : undefined}
+        agent={failed ? ['needs', 'I stopped. Stays didn\'t load'] : done ? ['needs', `${total} checked. Keep what you like`] : ['working', checks[step][0], step / checks.length]} />
       <div className="scroll">
         {done ? <Worked steps={checks} title="What I checked" unsure="I couldn't check weather or road conditions." /> : <Trail steps={checks} step={step} failed={failed} />}
-        {failed && <div className="card error" role="alert"><b>I couldn't load stays and trains</b><p>Your trip and everyone's details are saved. Nothing has been booked.</p></div>}
+        {failed && <div className="card error" role="alert"><b>I couldn't load stays</b><p>Your trip and everyone's details are saved. Nothing has been booked.</p></div>}
         {!done && !failed && <div className="skeletons" aria-hidden="true"><i /><i /></div>}
         {done && <>
           <MapSketch places={t.shortlist} />
           <div className="place-grid">{ids.map((p) => { const on = t.shortlist.includes(p), pl = PLACES[p]; return (
-            <article key={p} className={'place ' + (on ? '' : 'off')}><Photo id={p} /><div className="place-body"><h2>{pl.name}</h2><p className="muted">{pl.distance} · {pl.visit}{pl.driveMins ? ` · ${pl.driveMins >= 60 ? pl.driveMins / 60 % 1 ? (pl.driveMins / 60).toFixed(1) : pl.driveMins / 60 : pl.driveMins}${pl.driveMins >= 60 ? ' hr' : ' min'} return` : ''}</p><p>{pl.why}</p>{pl.watch && <p className="watch">{pl.watch}</p>}
+            <article key={p} className={'place ' + (on ? '' : 'off')}><Photo name={p} kind={pl.kind}><h2>{pl.name}</h2></Photo><div className="place-body"><p className="muted">{pl.distance} · {pl.visit}{pl.driveMins ? ` · ${pl.driveMins >= 60 ? pl.driveMins / 60 % 1 ? (pl.driveMins / 60).toFixed(1) : pl.driveMins / 60 : pl.driveMins}${pl.driveMins >= 60 ? ' hr' : ' min'} return` : ''}</p><p>{pl.why}</p>{pl.watch && <p className="watch">{pl.watch}</p>}{wants(p).length > 0 && <p className="asked">{andList(wants(p))} asked for this</p>}{STORIES[p] ? <StoryLine s={STORIES[p]!} /> : null}
               <div className="row spread"><details><summary>Source</summary>{pl.source}</details><button className={'keep ' + (on ? 'on' : '')} aria-pressed={on} onClick={() => keep(p)}>{on ? <><Check size={15} /> Kept</> : 'Keep'}</button></div></div></article>) })}</div>
           <section className="aside"><h2>What I left out</h2>{SET_ASIDE.map((s) => <p key={s.name}><b>{s.name}.</b> {s.reason}</p>)}</section>
         </>}
@@ -234,7 +236,8 @@ function Compare() {
   const suggest = same || t.pace === 'relaxed' || gapOf(b) > 0 ? 'Scenic Escape' : 'Explore More'
   const [pick, setPick] = useState(suggest)
   const plans = [a, b]
-  const choose = () => setTrip((x) => log({ ...planFor(x, pick as 'Scenic Escape'), stage: 'plan' }, 'Aarav', `chose ${pick}`))
+  const rows = wishRows(t), clash = tasteClash(t, a)
+  const choose = () => setTrip((x) => log({ ...planFor(x, pick as 'Scenic Escape'), stage: 'stay' }, 'Aarav', `chose ${pick}`))
   const steps: Step[] = [
     ['Costing both plans', `${rupees(costs(a).each)} and ${rupees(costs(b).each)} each, everything included`],
     ['Adding up the driving', `About ${driveHours(a)} and ${driveHours(b)} hours`],
@@ -245,16 +248,20 @@ function Compare() {
   const row = (label: string, f: (p: Trip) => string) => <div className="cmp-row"><span>{label}</span>{plans.map((p) => <b key={p.planName} className={pick === p.planName ? 'sel' : ''}>{f(p)}</b>)}</div>
   return (
     <div className="screen">
-      <Top title="Two ways to do it" onBack={() => go('places')} sub="Both include trains, stay, car, food and permits"
+      <Top title="Two ways to do it" onBack={() => go('places')} sub="Both include travel, stay, car, food and permits"
         agent={ready ? ['needs', `I'd pick ${suggest}`] : ['working', steps[step][0], step / steps.length]} />
       {!ready ? <div className="scroll"><Trail steps={steps} step={step} /><div className="skeletons two" aria-hidden="true"><i /><i /></div></div> : <div className="scroll">
         <div className="cmp-heads" role="radiogroup" aria-label="Choose a plan">{plans.map((p, i) => { const g = gapOf(p); return (
-          <button key={p.planName} role="radio" aria-checked={pick === p.planName} className={'plan-card ' + (pick === p.planName ? 'on' : '')} onClick={() => setPick(p.planName)}><Scene kind={i ? 'falls' : 'peak'} />{suggest === p.planName && <AiPick />}<b>{p.planName}</b><strong><Money value={costs(p).each} /></strong><small>each</small>
+          <button key={p.planName} role="radio" aria-checked={pick === p.planName} className={'plan-card ' + (pick === p.planName ? 'on' : '')} onClick={() => setPick(p.planName)}><Photo name={i ? 'vantawng' : 'reiek'} />{suggest === p.planName && <AiPick />}<b>{p.planName}</b><strong><Money value={costs(p).each} /></strong><small>each</small>
             {g > 0 ? <span className="mini bad"><CircleAlert size={13} /> {rupees(g)} over a limit</span> : <span className="mini good"><Check size={13} /> Fits everyone</span>}</button>) })}</div>
         <div className="cmp">
-          {row('Total', (p) => rupees(costs(p).total))}{row('Driving', (p) => `About ${driveHours(p)} hr`)}{row('Stops', (p) => String(p.places.length))}{row('Longest day', (p) => (p.places.some((x) => PLACES[x].side === 'south') ? '7 hr driving' : '2 hr driving'))}{row('Stay', (p) => STAYS[p.stay].name)}{row('Train', () => 'AC 3 Tier')}
+          {row('Total', (p) => rupees(costs(p).total))}{row('Driving', (p) => `About ${driveHours(p)} hr`)}{row('Stops', (p) => String(p.places.length))}{row('Longest day', (p) => (p.places.some((x) => PLACES[x].side === 'south') ? '7 hr driving' : '2 hr driving'))}{row('Stay', (p) => STAYS[p.stay].name)}{row('Travel', (p) => TRAINS[p.train].name)}
         </div>
         <p className="why"><span>Why {suggest}</span>{same ? 'You removed the southern stops, so both plans are the same.' : suggest === 'Scenic Escape' ? `You asked for little driving. This keeps the views and skips the ${driveHours(b) - driveHours(a)} extra hours to Hmuifang and Vantawng Falls.${gapOf(b) ? " It's also the one inside everyone's limit." : ''}` : 'You asked to see a lot, and it stays inside every limit.'}</p>
+        {rows.length > 0 && <section><h2>What everyone asked for</h2>
+          {clash && !same && <div className="settle"><p><b>{andList(clash.rest)}</b> {clash.rest.length > 1 ? 'want' : 'wants'} easy days. <b>{andList(clash.falls)}</b> {clash.falls.length > 1 ? 'want' : 'wants'} a waterfall that adds {driveHours(b) - driveHours(a)} hours of driving.</p>
+            <p className="settle-how"><AgentMark size={22} /><span>{pick === 'Scenic Escape' ? <>I'd keep the days easy.{clash.stillGet.map((x) => ` ${x.name} still gets ${x.gets}.`)}{clash.leftOut.length ? ` ${andList(clash.leftOut)} would miss out, so ask them first.` : ''}</> : <>This gives {andList(clash.falls)} the waterfall, but {andList(clash.rest)} would lose the easy days.</>}</span></p></div>}
+          <ul className="wish-list">{rows.map((r) => { const met = wishMet(pick === 'Scenic Escape' ? a : b, r.wish); return <li key={r.wish} className={met ? 'met' : ''}>{met ? <Check size={17} /> : <X size={17} />}<b>{WISHES[r.wish].label}</b><span>{andList(r.who)}</span></li> })}</ul></section>}
         {pick === 'Explore More' && gapOf(b) > 0 && <p className="note bad"><CircleAlert size={17} /> You can still pick this. I'll help bring it down on the next screen.</p>}
         <Worked steps={steps} />
       </div>}
@@ -320,10 +327,11 @@ function Review() {
   const c = costs(t)
   const waiting = active(t).filter((m) => m.role !== 'coordinator' && m.approvedVersion < t.version)
   const others = active(t).length - 1
+  const ride = t.train === 'flight' ? 'flight' : 'train'
   const book = () => {
     const held = t.booking.train === 'held'
     setPhase(held ? 'stay' : 'train')
-    if (!held) later(1300, () => { setTrip((x) => log({ ...x, booking: { ...x.booking, train: 'held' } }, AGENT, 'held the train seats', ['train'])); setPhase('stay') })
+    if (!held) later(1300, () => { setTrip((x) => log({ ...x, booking: { ...x.booking, train: 'held' } }, AGENT, `held the ${x.train === 'flight' ? 'flight' : 'train'} seats`, ['train'])); setPhase('stay') })
     later(held ? 1300 : 2700, () => {
       if (t.stay === 'hillcrest') { setTrip((x) => log({ ...x, soldOut: [...x.soldOut, 'hillcrest'] }, AGENT, 'found Hillcrest Homestay sold out', ['stay'])); setPhase('sold') }
       else { setPhase('done'); later(700, () => setTrip((x) => log({ ...x, booking: { train: 'held', stay: 'held' }, stage: 'booked' }, AGENT, 'booked the trip for Aarav'))) }
@@ -333,10 +341,10 @@ function Review() {
   const fix = sold ? findOptions(t) : null
   const p = fix ? fix.within[0] ?? fix.closest : null
   const status: [AgentState, string] = sold ? ['needs', 'Stay sold out. I found another']
-    : phase === 'train' ? ['working', 'Holding train seats']
+    : phase === 'train' ? ['working', `Holding ${ride} seats`]
     : phase === 'stay' ? ['working', `Booking ${STAYS[t.stay].name}`]
     : phase === 'done' ? ['done', 'Everything is booked']
-    : t.rechecking ? ['working', 'Asking the stay about the new rooms']
+    : t.rechecking ? ['working', 'Asking the stay about the rooms']
     : allConfirmed(t) ? ['needs', block ? block : 'Everyone is in. Shall I book?']
     : t.askedToConfirm ? ['working', `Collecting replies, ${others - waiting.length} of ${others} in`]
     : ['needs', 'I need a yes from everyone first']
@@ -348,19 +356,19 @@ function Review() {
         <div className="card total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'feb'].short} · {rupees(c.total)} in total</p></div>
         <h2>Booked here</h2>
         <ul className="book-list">
-          <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>Night trains, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, AC 3 Tier`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
+          <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, ${TRAINS[t.train].name}`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
           <li className={sold ? 'bad' : ''}><span className="state">{sold ? <X size={18} className="bad-text" /> : phase === 'done' ? <Check size={18} className="ok-text" /> : phase === 'stay' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{STAYS[t.stay].name}</b><p>{sold ? 'Sold out while booking' : `${roomText(t.rooms)}, 2 nights`}</p></div><b>{rupees(c.lines[1].total)}</b></li>
         </ul>
-        {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your trains are safe, so I compared {fix!.tried} {fix!.tried === 1 ? 'way' : 'ways'} to change only what's left.</p><ProposalBody p={p} /></section>
+        {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your {ride} seats are safe, so I compared {fix!.tried} {fix!.tried === 1 ? 'way' : 'ways'} to change only what's left.</p><ProposalBody p={p} />{stayStatus(t, p.next.stay).check === 'listed' && <p className="hint">{STAYS[p.next.stay].name} is listed, not confirmed. I'll ask them as soon as you switch.</p>}</section>
           : <><h2>Friends</h2><div className="card">
               <ul className="confirm-list">{active(t).map((m) => { const ok = m.role === 'coordinator' || m.approvedVersion >= t.version; return <li key={m.id} className={ok ? 'yes' : ''}><Avatar name={m.name} dim={!ok} /><span>{m.name}</span>{ok && <Check size={14} />}</li> })}</ul>
               {allConfirmed(t) ? <p className="ok-text"><Check size={16} /> Everyone is in for this version.</p> : t.askedToConfirm ? <p role="status">{others - waiting.length} of {others} friends are in. Waiting for {waiting.map((m) => m.name).join(', ')}. <button className="link" onClick={() => waiting.forEach((m) => confirmPlan(m.id))}>Use sample replies</button></p>
                 : <><p>{waiting.some((m) => m.approvedVersion > 0) ? 'The plan changed, so earlier yeses no longer count.' : "Friends haven't confirmed this plan yet."} No reply never counts as a yes.</p></>}</div>
-            <h2>Good to know</h2><ul className="know"><li><b>Not booked here:</b> {CARS[t.car].name} and driver, meals and permits. About {rupees((c.total - c.bookable) / active(t).length)} each, paid on the trip.</li><li><b>Carry ID.</b> Everyone from outside Mizoram needs an Inner Line Permit, issued at a counter in Sairang station.</li><li><b>Not checked:</b> weather and road conditions.</li></ul></>}
+            <h2>Good to know</h2><ul className="know"><li><b>Not booked here:</b> {CARS[t.car].name} and driver, meals and permits. About {rupees((c.total - c.bookable) / active(t).length)} each, paid on the trip.</li><li><b>Carry ID.</b> Everyone from outside Mizoram needs an Inner Line Permit, issued at a counter {ride === 'flight' ? 'in Lengpui airport' : 'in Sairang station'}.</li><li><b>Not checked:</b> weather and road conditions.</li></ul></>}
       </div>
       {sold && p ? <div className="dock"><button className="btn" onClick={() => { commit({ ...p, feedText: `approved ${STAYS[p.next.stay].name} after the sell-out` }, 'Aarav'); setPhase('idle') }}>Switch to {STAYS[p.next.stay].name}</button><button className="btn ghost" onClick={() => go('plan')}>Look at the plan instead</button></div>
         : !allConfirmed(t) && !t.askedToConfirm ? <div className="dock"><button className="btn" onClick={askToConfirm}><Users size={17} /> Ask everyone to confirm</button><p className="hint center">You can book once everyone is in.</p></div>
-        : <div className="dock">{block && !busy && allConfirmed(t) && <p className="err">{block}.</p>}<button className="btn" disabled={!!block || busy} onClick={book}>{busy ? <><LoaderCircle className="spin" size={18} /> {phase === 'train' ? 'Holding train seats' : 'Booking the stay'}</> : <>Book for {rupees(c.bookable)}</>}</button><p className="hint center">Simulated. No payment is taken.</p></div>}
+        : <div className="dock">{block && !busy && allConfirmed(t) && <p className="err">{block}.</p>}<button className="btn" disabled={!!block || busy} onClick={book}>{busy ? <><LoaderCircle className="spin" size={18} /> {phase === 'train' ? `Holding ${ride} seats` : 'Booking the stay'}</> : <>Book for {rupees(c.bookable)}</>}</button><p className="hint center">Simulated. No payment is taken.</p></div>}
     </div>
   )
 }
@@ -370,9 +378,9 @@ function Booked({ onTrips }: { onTrips: () => void }) {
   const c = costs(t)
   return (
     <div className="screen">
-      <div className="scroll booked"><div className="booked-art"><Scene kind="stars" /><div className="stamp"><Check size={30} strokeWidth={3} /></div></div>
-        <h1>Aizawl is on</h1><p className="muted">{active(t).length} friends, {DATES[t.date ?? 'feb'].label}. <Money value={c.each} /> each. This booking is simulated.</p>
-        <ul className="book-list"><li><Check size={18} className="ok-text" /><div className="grow"><b>Night trains</b><p>{DATES[t.date ?? 'feb'].days[0]} and {DATES[t.date ?? 'feb'].days[3]}, 7:00 pm</p></div></li><li><Check size={18} className="ok-text" /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{roomText(t.rooms)}, 2 nights</p></div></li><li><span className="state"><i /></span><div className="grow"><b>{CARS[t.car].name} and driver</b><p>Arrange when you reach Sairang</p></div></li><li><span className="state"><i /></span><div className="grow"><b>Inner Line Permits</b><p>Carry ID for the station counter</p></div></li></ul>
+      <div className="scroll booked"><div className="booked-art"><Photo name="stars" kind="stars"><h1>Aizawl is on</h1></Photo><div className="stamp"><Check size={30} strokeWidth={3} /></div></div>
+        <p className="muted booked-sum">{active(t).length} friends, {DATES[t.date ?? 'feb'].label}. <Money value={c.each} /> each. This booking is simulated.</p>
+        <ul className="book-list"><li><Check size={18} className="ok-text" /><div className="grow"><b>{TRAINS[t.train].trip}s</b><p>{t.train === 'flight' ? `${DATES[t.date ?? 'feb'].days[1]}, 12:20 pm and ${DATES[t.date ?? 'feb'].days[3]}, 2:10 pm` : `${DATES[t.date ?? 'feb'].days[0]} and ${DATES[t.date ?? 'feb'].days[3]}, 7:00 pm`}</p></div></li><li><Check size={18} className="ok-text" /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{roomText(t.rooms)}, 2 nights</p></div></li><li><span className="state"><i /></span><div className="grow"><b>{CARS[t.car].name} and driver</b><p>Arrange when you arrive</p></div></li><li><span className="state"><i /></span><div className="grow"><b>Inner Line Permits</b><p>Carry ID for the counter when you arrive</p></div></li></ul>
         <h2>Who did what</h2><ul className="feed long">{t.feed.filter((f) => f.pieces.length || f.who === AGENT || f.delta !== undefined || /chose|booked/.test(f.text)).slice().reverse().map((f) => <li key={f.id}><FeedWho who={f.who} text={f.text} />{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>
       </div>
       <div className="dock"><button className="btn" onClick={onTrips}>See it in My Trips</button></div>

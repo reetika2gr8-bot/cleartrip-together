@@ -1,22 +1,28 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUp, BedDouble, Car, Check, ChevronRight, CircleAlert, EyeOff, LoaderCircle, Lock, LockOpen, Phone, TrainFront, X } from 'lucide-react'
-import { CARS, DATES, PLACES, STAYS, TRAINS } from './engine/data'
-import { active, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, roomText, rupees, swapStay, swapTrain, togglePlace } from './engine/engine'
+import { ArrowLeft, ArrowUp, BedDouble, Car, Check, ChevronRight, CircleAlert, EyeOff, LoaderCircle, Lock, LockOpen, Phone, Plane, TrainFront, X } from 'lucide-react'
+import { CARS, DATES, DESTS, PLACES, STAYS, TRAINS, WISHES } from './engine/data'
+import { active, andList, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, lostWishes, roomText, rupees, stayStatus, swapStay, swapTrain, togglePlace, wishMet } from './engine/engine'
+import { StayAnswers } from './decide'
 import { AgentMark, AgentStrip, Worked, planSteps, useSteps } from './agent'
 import { ask, type Answer } from './engine/intent'
-import type { Member, Piece, PlaceId, Proposal, StayId, TrainId } from './engine/types'
+import type { Member, Piece, PlaceId, Proposal, StayId, TrainId, Trip } from './engine/types'
 import { commit, getTrip, log, patchMember, setTrip, useTrip } from './store'
-import { Avatar, Delta, FeedWho, MapSketch, Money, Sheet } from './ui'
+import { Avatar, Delta, FeedWho, MapSketch, Money, Photo, Sheet, Thumb, photoOf } from './ui'
 
 type Tab = 'plan' | 'costs' | 'friends' | 'updates'
 
+/** The picture that stands for a day, most memorable stop first. */
+const DAY_PIC: PlaceId[] = ['reiek', 'vantawng', 'hmuifang', 'durtlang', 'stars', 'temple', 'sunrise']
+
 export function ProposalBody({ p }: { p: Proposal }) {
+  const lost = lostWishes(p.base, p.next)
   return (
     <>
       <div className="price-move"><span className="old">{rupees(p.before)}</span><span aria-hidden="true">→</span><b>{rupees(p.after)}</b><span className="muted">each</span><Delta value={p.after - p.before} /></div>
       {p.reason && <p className="why"><span>Why</span>{p.reason}</p>}
       <ul className="diff">{p.changed.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div><s>{r.before}</s><b>{r.after}</b></div></li>)}</ul>
       <p className="same"><b>Stays the same:</b> {p.unchanged.join(' · ')}</p>
+      {lost.length > 0 && <p className="note warn"><CircleAlert size={17} /> <span>{lost.map((r) => `${andList(r.who)} asked for ${WISHES[r.wish].short}.`).join(' ')} This takes it out.</span></p>}
       {p.gap > 0 && <p className="note bad"><CircleAlert size={17} /> This is {rupees(p.gap)} over one traveller's limit.</p>}
     </>
   )
@@ -37,17 +43,17 @@ export function ProposalSheet({ p, by, onClose }: { p: Proposal; by: string; onC
   )
 }
 
-const StayCheck = ({ id, rechecking }: { id: StayId; rechecking?: boolean }) => {
-  const s = STAYS[id]
-  if (rechecking) return <span className="check-status listed" role="status"><LoaderCircle size={14} className="spin" />Asking about the new rooms</span>
-  return <span className={'check-status ' + s.check}>{s.check === 'confirmed' ? <Check size={14} /> : s.check === 'listed' ? <CircleAlert size={14} /> : <Phone size={14} />}{s.checkText}</span>
+const StayCheck = ({ t, id, rechecking }: { t: Trip; id: StayId; rechecking?: boolean }) => {
+  const s = stayStatus(t, id)
+  if (rechecking) return <span className="check-status listed" role="status"><LoaderCircle size={14} className="spin" />Asking about the rooms</span>
+  return <span className={'check-status ' + s.check}>{s.check === 'confirmed' ? <Check size={14} /> : s.check === 'listed' ? <CircleAlert size={14} /> : <Phone size={14} />}{s.text}</span>
 }
 
 export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: { viewer: Member; onBack?: () => void; footer: ReactNode; onEditDetails?: () => void; onLeave?: (id: string) => void }) {
   const t = useTrip()
   const [tab, setTab] = useState<Tab>('plan')
   const [proposal, setProposal] = useState<Proposal | null>(null)
-  const [sheet, setSheet] = useState<'stay' | 'train' | 'gap' | null>(null)
+  const [sheet, setSheet] = useState<'stay' | 'train' | 'gap' | 'asked' | null>(null)
   const canEdit = viewer.role !== 'viewer' && t.stage !== 'booked'
   const c = costs(t)
   const gap = gapOf(t)
@@ -70,12 +76,12 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
       <header className="plan-head">
         <div className="bar">
           {onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}
-          <div className="grow"><h1>Aizawl</h1><p>{DATES[t.date ?? 'feb'].short} · {active(t).length} friends · {t.planName}</p></div>
+          <div className="grow"><h1>{DESTS[t.destination ?? 'aizawl'].name}</h1><p>{DATES[t.date ?? 'feb'].short} · {active(t).length} friends · {t.planName}</p></div>
           {viewer.role !== 'coordinator' && <span className="kicker live"><i /> Live</span>}
         </div>
         <div className="price-row"><div><strong><Money value={c.each} /></strong> each</div><span className="muted"><Money value={c.total} /> in total</span></div>
         {t.stage !== 'booked' && <AgentStrip publish={viewer.role === 'coordinator'} state={asking || t.rechecking ? 'working' : gap > 0 && canEdit ? 'needs' : 'done'}
-          text={asking ? `Working on “${asking}”` : t.rechecking ? `Asking ${STAYS[t.stay].name} about the new rooms` : gap > 0 ? (canEdit ? 'Over a limit. I can fix it' : 'Over a limit. Aarav can fix it') : "Checked. Within everyone's limit"} />}
+          text={asking ? `Working on “${asking}”` : t.rechecking ? `Asking ${STAYS[t.stay].name} about the rooms` : gap > 0 ? (canEdit ? 'Over a limit. I can fix it' : 'Over a limit. Aarav can fix it') : "Checked. Within everyone's limit"} />}
         {gap > 0
           ? <button className="limit bad" onClick={() => canEdit && setSheet('gap')}><CircleAlert size={16} /><span className="grow">{rupees(gap)} over one traveller's limit</span>{canEdit && <b>Fix</b>}</button>
           : t.stage === 'booked' && <p className="limit good"><Check size={16} /> Within everyone's limit</p>}
@@ -93,25 +99,25 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
         {tab === 'plan' && <>
           <Worked steps={planSteps(t)} title="What I checked for this plan" unsure="I couldn't check weather or road conditions." />
           <section className="pieces">
-            <div className={'piece ' + (fresh.has('train') ? 'fresh' : '')}><TrainFront size={22} /><div className="grow"><b>Night train, both ways</b><p>{TRAINS[t.train].name} · 7:00 pm to 8:30 am{t.booking.train === 'held' ? ' · Seats held' : ''}</p></div>
-              <LockBtn p="train" name="train" />{canEdit && t.booking.train !== 'held' && <button className="link" onClick={() => setSheet('train')}>Swap</button>}</div>
-            <div className={'piece ' + (fresh.has('stay') ? 'fresh' : '')}><BedDouble size={22} /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{STAYS[t.stay].area} · {roomText(t.rooms)}</p><StayCheck id={t.stay} rechecking={t.rechecking} /></div>
+            <div className={'piece ' + (fresh.has('train') ? 'fresh' : '')}>{t.train === 'flight' ? <Plane size={22} /> : <TrainFront size={22} />}<div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{TRAINS[t.train].name} · {TRAINS[t.train].times}{t.booking.train === 'held' ? ' · Seats held' : ''}</p></div>
+              <LockBtn p="train" name="travel" />{canEdit && t.booking.train !== 'held' && <button className="link" onClick={() => setSheet('train')}>Swap</button>}</div>
+            <div className={'piece ' + (fresh.has('stay') ? 'fresh' : '')}>{photoOf(t.stay) ? <Thumb name={t.stay} /> : <BedDouble size={22} />}<div className="grow"><b>{STAYS[t.stay].name}</b><p>{STAYS[t.stay].area} · {roomText(t.rooms)}</p><button className="asked-link" onClick={() => setSheet('asked')}><StayCheck t={t} id={t.stay} rechecking={t.rechecking} /><ChevronRight size={14} /></button></div>
               <LockBtn p="stay" name="stay" />{canEdit && <button className="link" onClick={() => setSheet('stay')}>Swap</button>}</div>
             <div className={'piece ' + (fresh.has('car') ? 'fresh' : '')}><Car size={22} /><div className="grow"><b>{CARS[t.car].name} with driver</b><p>Arranged on arrival · about {driveHours(t)} hours of driving</p></div><LockBtn p="car" name="car" /></div>
           </section>
           <MapSketch places={t.places} />
-          {itinerary(t).map((d, i) => (
-            <section className="day" key={d.day}><h2>{d.title}<span>{d.day}</span></h2>
+          {itinerary(t).map((d) => { const pic = DAY_PIC.find((p) => d.slots.some((s) => s.place === p)); return (
+            <section className="day" key={d.day}>{pic && <Photo name={pic} kind={PLACES[pic].kind} />}<h2>{d.title}<span>{d.day}</span></h2>
               <ol>{d.slots.map((s) => (
                 <li key={s.time + s.text} className={s.place && fresh.has(s.place) ? 'fresh' : ''}>
                   <time>{s.time}</time><div className="grow"><b>{s.text}</b>{s.note && <p>{s.note}</p>}</div>
                   {s.place && <LockBtn p={s.place} name={s.text} />}
                   {s.place && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(togglePlace(t, s.place as PlaceId))}><X size={16} /></button>}
                 </li>))}</ol>
-              {i === 2 && canEdit && (['reiek', 'hmuifang', 'vantawng'] as PlaceId[]).some((p) => !t.places.includes(p)) && <div className="chips">
+              {d.main && canEdit && (['reiek', 'hmuifang', 'vantawng'] as PlaceId[]).some((p) => !t.places.includes(p)) && <div className="chips">
                 {(Object.keys(PLACES) as PlaceId[]).filter((p) => !t.places.includes(p)).map((p) => <button key={p} className="chip" onClick={() => setProposal(togglePlace(t, p))}>Add {PLACES[p].name}</button>)}</div>}
             </section>
-          ))}
+          ) })}
         </>}
 
         {tab === 'costs' && <section className="costs">
@@ -128,7 +134,7 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
               <div className="row"><button className="btn ghost" onClick={() => setTrip((x) => patchMember(x, m.id, { asksToHelp: false }))}>Not now</button><button className="btn grow" onClick={() => setTrip((x) => log(patchMember(x, m.id, { role: 'helper', asksToHelp: false }), 'Aarav', `let ${m.name} help plan`))}>Let {m.name} edit</button></div></div>))}
           <ul>{t.members.map((m) => {
             const inn = m.approvedVersion >= t.version
-            return <li key={m.id} className={m.status === 'left' ? 'gone' : ''}><Avatar name={m.name} dim={m.status === 'left'} /><div className="grow"><b>{m.name}{m.id === viewer.id ? ' (you)' : ''}</b><p>{m.role === 'coordinator' ? 'Planning the trip' : m.status === 'left' ? "Can't make it" : m.role === 'helper' ? 'Helping plan' : m.responded ? m.food === 'No preference' ? 'Details added' : m.food : 'No details yet'}</p></div>
+            return <li key={m.id} className={m.status === 'left' ? 'gone' : ''}><Avatar name={m.name} dim={m.status === 'left'} /><div className="grow"><b>{m.name}{m.id === viewer.id ? ' (you)' : ''}</b><p>{m.role === 'coordinator' ? 'Planning the trip' : m.status === 'left' ? "Can't make it" : m.role === 'helper' ? 'Helping plan' : m.responded ? m.food === 'No preference' ? 'Details added' : m.food : 'No details yet'}</p>{m.status === 'in' && m.wishes.length > 0 && <p className="wants">{m.wishes.map((w) => <span key={w} className={wishMet(t, w) ? 'met' : ''}>{wishMet(t, w) ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={3} />}{WISHES[w].label}</span>)}</p>}</div>
               {m.status === 'in' && m.role !== 'coordinator' && <span className={'tag ' + (inn ? 'ok' : '')}>{inn ? <><Check size={13} /> In</> : m.approvedVersion > 0 ? 'Plan changed' : 'Not confirmed'}</span>}
               {viewer.role === 'coordinator' && canEdit && m.role === 'helper' && <button className="link" onClick={() => setTrip((x) => log(patchMember(x, m.id, { role: 'viewer' }), 'Aarav', `took back editing from ${m.name}`))}>Stop editing</button>}</li>
           })}</ul>
@@ -150,15 +156,17 @@ export function PlanScreen({ viewer, onBack, footer, onEditDetails, onLeave }: {
         <div className="stack">{(Object.keys(STAYS) as StayId[]).map((s) => {
           const p = swapStay(t, s), st = STAYS[s], now = s === t.stay, sold = t.soldOut.includes(s), small = !fitRooms(s, active(t).length)
           return <button key={s} className="option" disabled={now || sold || small} onClick={() => { setSheet(null); setProposal(p) }}>
-            <div className="grow"><b>{st.name}</b><p>{st.area} · {st.perks.join(' · ')}</p><StayCheck id={s} />{!st.bookable && <p className="err">Can't be booked on Cleartrip</p>}</div>
+            <div className="grow"><b>{st.name}</b><p>{st.area} · {st.perks.join(' · ')}</p><StayCheck t={t} id={s} />{!st.bookable && <p className="err">Can't be booked on Cleartrip</p>}</div>
             <div className="right">{now ? 'Your pick' : sold ? 'Sold out' : small ? 'Too small' : <Delta value={p.after - p.before} />}{!now && !sold && <ChevronRight size={18} />}</div></button>
         })}</div></Sheet>}
 
-      {sheet === 'train' && <Sheet title="Swap the train class" onClose={() => setSheet(null)}>
+      {sheet === 'train' && <Sheet title="Change how you travel" onClose={() => setSheet(null)}>
         <div className="stack">{(Object.keys(TRAINS) as TrainId[]).map((s) => {
           const p = swapTrain(t, s), now = s === t.train
-          return <button key={s} className="option" disabled={now} onClick={() => { setSheet(null); setProposal(p) }}><div className="grow"><b>{TRAINS[s].name}</b><p>{TRAINS[s].note}</p></div><div className="right">{now ? 'Your pick' : <><Delta value={p.after - p.before} /><ChevronRight size={18} /></>}</div></button>
-        })}<p className="hint">I left out flights. A sample return fare of ₹9,400 would break a limit before adding a stay.</p></div></Sheet>}
+          return <button key={s} className="option" disabled={now} onClick={() => { setSheet(null); setProposal(p) }}><div className="grow"><b>{s === 'flight' ? 'Direct flight' : `Night train, ${TRAINS[s].name}`}</b><p>{TRAINS[s].note}</p></div><div className="right">{now ? 'Your pick' : <><Delta value={p.after - p.before} /><ChevronRight size={18} /></>}</div></button>
+        })}</div></Sheet>}
+
+      {sheet === 'asked' && <Sheet title={`What I asked ${STAYS[t.stay].name}`} onClose={() => setSheet(null)}><StayAnswers t={t} id={t.stay} /><p className="hint">Simulated answers. No hotel was contacted.</p></Sheet>}
 
       {sheet === 'gap' && <GapSheet onClose={() => setSheet(null)} onPick={(p) => { setSheet(null); setProposal(p) }} />}
       {proposal && <ProposalSheet p={proposal} by={viewer.name} onClose={() => setProposal(null)} />}

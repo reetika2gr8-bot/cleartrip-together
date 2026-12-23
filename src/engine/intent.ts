@@ -1,11 +1,11 @@
-import { PLACES } from './data'
-import { active, costs, driveHours, findOptions, gapOf, rupees, swapStay, swapTrain, togglePlace } from './engine'
-import type { PlaceId, Proposal, Trip } from './types'
+import { DESTS, PLACES } from './data'
+import { active, costs, driveHours, findOptions, gapOf, rupees, swapStay, stayAnswers, swapTrain, togglePlace } from './engine'
+import type { DestId, PlaceId, Proposal, Trip } from './types'
 
 const WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
 const num = (s: string) => WORDS[s.toLowerCase()] ?? Number(s)
 
-export interface Understood { size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null }
+export interface Understood { named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null }
 
 /** Rule-based reading of the first message. No language model is involved. */
 export function understand(text: string): Understood {
@@ -17,6 +17,7 @@ export function understand(text: string): Understood {
   const limit = t.match(/(?:₹|rs\.?|inr|under|below|budget(?: of| is)?)\s*₹?\s*(\d[\d,]*)\s*(k)?/i)
   const interests = (['sunrise', 'sunset', 'stargazing', 'scenic', 'food', 'trek'] as const).filter((i) => new RegExp(i.replace('stargazing', 'star'), 'i').test(t))
   return {
+    named: (Object.keys(DESTS) as DestId[]).filter((d) => t.toLowerCase().includes(d)),
     size: size ? num(size[1]) : null, days: days ? num(days[1]) : null,
     destination: to ? to[1] : /aizawl/i.test(t) ? 'Aizawl' : null, origin: from ? from[1] : /guwahati/i.test(t) ? 'Guwahati' : null,
     pace: /packed|as much as|cover everything|adventur/i.test(t) ? 'packed' : 'relaxed', interests,
@@ -24,7 +25,7 @@ export function understand(text: string): Understood {
   }
 }
 
-const PHRASE = /(\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+const PHRASE = /(\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
 
 /** Splits a message into plain text and the parts the agent picked up. */
 export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)
@@ -57,6 +58,9 @@ export function ask(t: Trip, raw: string): Answer {
   if (place && /(add|include|visit|want|go to)/.test(q)) return t.places.includes(place) ? { text: `${PLACES[place].name} is already in the plan.` } : { text: `Here's what adding ${PLACES[place].name} does.`, proposal: togglePlace(t, place) }
   if (place) return { text: `${PLACES[place].why}${PLACES[place].watch ? ` ${PLACES[place].watch}.` : ''}` }
   if (/sleeper/.test(q)) return t.train === 'sleeper' ? { text: 'You are already in Sleeper.' } : { text: "Here's the plan in Sleeper class.", proposal: swapTrain(t, 'sleeper') }
+  if (/fly|flight|plane/.test(q)) return t.train === 'flight' ? { text: 'You are already flying.' } : { text: 'Flying is faster but costs a lot more, and you get less time there.', proposal: swapTrain(t, 'flight') }
+  if (/train/.test(q) && t.train === 'flight') return { text: "Here's the plan by night train.", proposal: swapTrain(t, 'ac3') }
+  if (/hotel|stay|homestay|room/.test(q) && /check|confirm|call|ask|sure|really/.test(q)) return { text: `I asked ${stayAnswers(t, t.stay).length} things. ${stayAnswers(t, t.stay).map((x) => `${x.q} ${x.a}.`).slice(0, 2).join(' ')} Tap the stay's status to see the rest.` }
   if (/hotel|stay|homestay|room/.test(q)) return { text: "Here's the other stay I'd consider.", proposal: swapStay(t, t.stay === 'hillcrest' ? 'tlangview' : 'hillcrest') }
   if (/relax|slow|less driv|less travel/.test(q)) {
     const south = t.places.filter((p) => PLACES[p].side === 'south' && !t.locks.includes(p))

@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { SAMPLE_REPLIES } from './engine/data'
-import { STAYS } from './engine/data'
-import { active, costs, merge, newTrip } from './engine/engine'
+import { SAMPLE_REPLIES, STAYS } from './engine/data'
+import { active, costs, merge, newTrip, stayStatus } from './engine/engine'
 import type { Member, Proposal, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
-const KEY = 'group-trip-v1'
+const KEY = 'group-trip-v2'
 
 function load(): Trip {
   try {
@@ -57,14 +56,16 @@ export const patchMember = (t: Trip, id: string, p: Partial<Member>): Trip => ({
 export function commit(p: Proposal, who: string) {
   setTrip((t) => {
     const next = merge(t, p)
-    const rechecking = STAYS[next.stay].check === 'confirmed' && JSON.stringify(next.rooms) !== JSON.stringify(t.rooms)
+    // Ask the property again when the rooms changed, or when it has never answered.
+    const status = stayStatus(t, next.stay).check
+    const rechecking = next.stay !== t.stay ? status === 'listed' : status === 'confirmed' && JSON.stringify(next.rooms) !== JSON.stringify(t.rooms)
     return log({ ...next, rechecking, version: t.version + 1, askedToConfirm: false }, who, p.feedText, p.changed.map((c) => c.key), costs(next).each - costs(t).each)
   })
   if (trip.rechecking) finishRoomCheck()
 }
 
 function finishRoomCheck() {
-  later(2600, () => setTrip((t) => (t.rechecking ? log({ ...t, rechecking: false }, STAYS[t.stay].name, 'confirmed the new rooms') : t)))
+  later(2600, () => setTrip((t) => (t.rechecking ? log({ ...t, rechecking: false, stayOk: [...new Set([...t.stayOk, t.stay])] }, STAYS[t.stay].name, 'confirmed the rooms') : t)))
 }
 
 export function reply(id: string, values?: Partial<Member>) {
