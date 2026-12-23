@@ -6,14 +6,17 @@ import { phrases } from './engine/intent'
 import type { AgentState, Trip } from './engine/types'
 import { setTrip } from './store'
 
-/** Clara's mark: a C that is also a face. It blinks when still, and turns while Clara works. */
+const BIG_STAR = 'M14.5 8.7C16.08 14.17 17.83 15.92 23.3 17.5C17.83 19.08 16.08 20.83 14.5 26.3C12.92 20.83 11.17 19.08 5.699999999999999 17.5C11.17 15.92 12.92 14.17 14.5 8.7Z'
+const SMALL_STAR = 'M24.2 4.6C24.81 6.71 25.49 7.39 27.599999999999998 8C25.49 8.61 24.81 9.29 24.2 11.4C23.59 9.29 22.91 8.61 20.8 8C22.91 7.39 23.59 6.71 24.2 4.6Z'
+
+/** Clara's mark: two stars. They twinkle when still, and turn while Clara works. */
 export function AgentMark({ state = 'done', size = 28 }: { state?: AgentState; size?: number }) {
   const id = useId()
   return (
     <svg className={'mark ' + state} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ff8f3f" /><stop offset="1" stopColor="#ff3a1c" /></linearGradient></defs>
-      <path d="M25.200 6.800A13 13 0 1 0 25.200 25.200" fill="none" stroke={`url(#${id})`} strokeWidth="5" strokeLinecap="round" />
-      <g className="eyes" fill="#1b1b1b"><rect x="12.300" y="11.500" width="3.400" height="9" rx="1.700" /><rect x="19.300" y="11.500" width="3.400" height="9" rx="1.700" /></g>
+      <defs><linearGradient id={id} x1=".05" y1=".05" x2=".95" y2=".95"><stop stopColor="#ffa03c" /><stop offset=".5" stopColor="#ff5a24" /><stop offset="1" stopColor="#f0256b" /></linearGradient></defs>
+      <rect width="32" height="32" rx="10" fill={`url(#${id})`} />
+      <g fill="#fff" stroke="#fff" strokeLinejoin="round"><path className="star" d={BIG_STAR} strokeWidth="1.200" /><path className="star small" d={SMALL_STAR} strokeWidth=".8" /></g>
     </svg>
   )
 }
