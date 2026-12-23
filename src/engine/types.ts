@@ -6,7 +6,7 @@ export type DestId = 'aizawl' | 'nongjrong' | 'haflong'
 export type Wish = 'views' | 'stars' | 'rest' | 'trek' | 'falls' | 'culture'
 export type DateId = 'jan' | 'feb'
 export type Piece = 'stay' | 'car' | 'train' | PlaceId
-export type Stage = 'home' | 'chat' | 'where' | 'travel' | 'places' | 'compare' | 'stay' | 'plan' | 'dropout' | 'review' | 'booked'
+export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'travel' | 'places' | 'compare' | 'stay' | 'plan' | 'dropout' | 'review' | 'booked'
 
 export interface Member {
   id: string

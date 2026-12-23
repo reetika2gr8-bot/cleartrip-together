@@ -5,7 +5,7 @@ import type { Member, Proposal, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
-const KEY = 'group-trip-v2'
+const KEY = 'group-trip-v3'
 
 function load(): Trip {
   try {
@@ -43,7 +43,7 @@ export function resetDemo() {
   setTrip(() => newTrip())
 }
 
-export const AGENT = 'Trip agent'
+export const AGENT = 'Clara'
 const nextId = (t: Trip) => (t.feed[0]?.id ?? 0) + 1
 export const log = (t: Trip, who: string, text: string, pieces: string[] = [], delta?: number): Trip => ({
   ...t, feed: [{ id: nextId(t), who, text, pieces, delta, version: t.version }, ...t.feed],

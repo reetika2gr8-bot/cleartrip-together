@@ -5,7 +5,7 @@ import type { DestId, PlaceId, Proposal, Trip } from './types'
 const WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
 const num = (s: string) => WORDS[s.toLowerCase()] ?? Number(s)
 
-export interface Understood { named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null }
+export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null }
 
 /** Rule-based reading of the first message. No language model is involved. */
 export function understand(text: string): Understood {
@@ -17,6 +17,7 @@ export function understand(text: string): Understood {
   const limit = t.match(/(?:₹|rs\.?|inr|under|below|budget(?: of| is)?)\s*₹?\s*(\d[\d,]*)\s*(k)?/i)
   const interests = (['sunrise', 'sunset', 'stargazing', 'scenic', 'food', 'trek'] as const).filter((i) => new RegExp(i.replace('stargazing', 'star'), 'i').test(t))
   return {
+    small: (size !== null && num(size[1]) < 4) || /\b(solo|alone|just me|by myself|just the two|couple|my (?:wife|husband|partner|girlfriend|boyfriend))\b/i.test(t),
     named: (Object.keys(DESTS) as DestId[]).filter((d) => t.toLowerCase().includes(d)),
     size: size ? num(size[1]) : null, days: days ? num(days[1]) : null,
     destination: to ? to[1] : /aizawl/i.test(t) ? 'Aizawl' : null, origin: from ? from[1] : /guwahati/i.test(t) ? 'Guwahati' : null,

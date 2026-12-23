@@ -184,7 +184,7 @@ export function GapSheet({ onClose, onPick }: { onClose: () => void; onPick: (p:
         : <p>I compared {tried} combinations, and one traveller's limit is lower than all of them. The closest is <b>{rupees(closest.after)} each</b>, still {rupees(closest.gap)} over. You could take it and talk to the group, or unlock something.</p>}
       <div className="stack">{(within.length ? within : [closest]).map((p, i) => (
         <button key={i} className="option" onClick={() => onPick({ ...p, reason: within.length ? 'Brings everyone back within their limit.' : 'The closest I can get to every limit.', feedText: 'brought the cost down' })}>
-          <div className="grow">{i === 0 && within.length > 0 && <span className="suggested">Agent's pick</span>}<b>{p.title}</b><p>{rupees(p.after)} each</p></div><div className="right"><Delta value={p.after - p.before} /><ChevronRight size={18} /></div></button>))}</div>
+          <div className="grow">{i === 0 && within.length > 0 && <span className="suggested">Clara's pick</span>}<b>{p.title}</b><p>{rupees(p.after)} each</p></div><div className="right"><Delta value={p.after - p.before} /><ChevronRight size={18} /></div></button>))}</div>
     </Sheet>
   )
 }
@@ -207,7 +207,7 @@ function AskBar({ by, onProposal, onLeave, onBusy }: { by: string; onBusy: (q: s
       {answer && <div className="answer" role="status"><AgentMark size={24} /><div className="grow"><button className="icon-btn small" aria-label="Dismiss" onClick={() => setAnswer(null)}><X size={16} /></button><p className="q">{answer.q}</p><p>{answer.text}</p>
         {answer.proposal && <button className="btn small" onClick={() => { onProposal(answer.proposal!); setAnswer(null) }}>See the change <Delta value={answer.proposal.after - answer.proposal.before} /></button>}
         {answer.chips && <div className="chips">{answer.chips.map((x) => <button key={x} className="chip" onClick={() => run(x)}>{x}</button>)}</div>}</div></div>}
-      <form onSubmit={(e) => { e.preventDefault(); run(text) }}><AgentMark size={24} state={pending ? 'working' : 'idle'} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Try “make it cheaper”" aria-label={`Ask for a change as ${by}`} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
+      <form onSubmit={(e) => { e.preventDefault(); run(text) }}><AgentMark size={24} state={pending ? 'working' : 'idle'} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Clara, like “make it cheaper”" aria-label={`Ask for a change as ${by}`} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
     </div>
   )
 }

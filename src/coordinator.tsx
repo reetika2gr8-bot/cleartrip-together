@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, House, Link2, LoaderCircle, Moon, Pencil, RefreshCw, Ticket, Users, X, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowUp, BadgePercent, BedDouble, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, House, Link2, LoaderCircle, MessageCircle, Moon, Pencil, RefreshCw, Route, Ticket, Users, X, Zap } from 'lucide-react'
 import { CARS, DATES, DESTS, PLACES, SET_ASIDE, STARTER, STAYS, STORIES, TRAINS, WISHES } from './engine/data'
 import { active, allConfirmed, andList, costs, driveHours, findOptions, gapOf, makeMembers, planFor, readyToBook, roomText, rupees, stayStatus, tasteClash, wishMet, wishRows, without } from './engine/engine'
 import { understand } from './engine/intent'
 import type { AgentState, DateId, PlaceId, Proposal, Trip, Wish } from './engine/types'
-import { AgentMark, AiPick, AiTag, ReadText, Top, Trail, Worked, useSteps, type Step } from './agent'
+import { AgentMark, AiPick, ReadText, Top, Trail, Worked, useSteps, type Step } from './agent'
 import { StayStep, Travel, Where } from './decide'
 import { PlanScreen, ProposalBody } from './plan'
 import { AGENT, agentLog, askToConfirm, commit, confirmPlan, later, getTrip, log, reply, setTrip, simulateReplies, useTrip } from './store'
@@ -15,11 +15,13 @@ const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 export function CoordinatorApp({ openFriend, failNext, onFailed }: { openFriend: (id: string) => void; failNext: boolean; onFailed: () => void }) {
   const t = useTrip()
   const [leaver, setLeaver] = useState('kabir')
-  const [home, setHome] = useState<'home' | 'trips' | null>(null)
-  if (t.stage === 'home' || home) return <Home start={home ?? 'home'} onOpen={() => { setHome(null); if (t.stage === 'home') go('chat') }} />
+  // Every visit starts on Home, even with a trip saved, so nobody lands mid-conversation.
+  const [home, setHome] = useState<'home' | 'trips' | null>('home')
+  if (t.stage === 'home' || home) return <Home start={home ?? 'home'} onOpen={() => { setHome(null); if (!t.prompt) go('meet') }} />
   const toHome = () => setHome('home')
   const drop = (id: string) => { setLeaver(id); go('dropout') }
   switch (t.stage) {
+    case 'meet': return <Meet onBack={toHome} />
     case 'chat': return <Chat onBack={toHome} openFriend={openFriend} />
     case 'where': return <Where />
     case 'travel': return <Travel />
@@ -56,7 +58,7 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
   const [tab, setTab] = useState(start)
   const [toast, setToast] = useState('')
   const nope = () => { setToast('Not part of this concept'); window.setTimeout(() => setToast(''), 1600) }
-  const started = t.stage !== 'home'
+  const started = t.prompt !== ''
   const resume = started && (
     <button className="card resume" onClick={onOpen}><Thumb name="aizawl" /><div className="grow"><b>{t.destination ? DESTS[t.destination].name : 'Trip'} with {active(t).length - 1} friends</b><p>{t.stage === 'booked' ? 'Booked (simulated)' : t.planName ? `${t.planName} · ${rupees(costs(t).each)} each` : 'Picking up where you left off'}</p>{t.work && t.stage !== 'booked' && <p className="resume-agent"><AgentMark size={16} state={t.work.state} /> {t.work.text}</p>}</div><ChevronRight size={20} /></button>
   )
@@ -65,13 +67,14 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
       <div className="scroll">
         {tab === 'home' ? <>
           <div className="brand"><svg width="21" height="21" viewBox="0 0 21 21" aria-hidden="true"><rect width="21" height="21" rx="5" fill="#FF501B" /><path d="M5.500 10.500l3.600 3.700 6.600-8" stroke="#fff" strokeWidth="2.600" fill="none" /></svg><span>cleartrip</span><i className="coins"><Zap size={13} fill="#fff" /> 0</i></div>
-          {resume ? <section className="yours"><h2>Your group trip</h2>{resume}</section> : <button className="group-card" onClick={onOpen}>
-            <Photo name="sunrise"><h2>Going with friends?</h2><p>Tell our AI agent the idea. It works out dates, budget and a plan with everyone.</p></Photo><span className="btn">Plan a group trip</span></button>}
           <div className="tiles two">{['Hotels', 'Flights'].map((n) => <button key={n} className="tile" onClick={nope}><TileArt name={n} /><b>{n}</b></button>)}</div>
           <div className="tiles three">{['Trains', 'Buses', 'Holidays'].map((n) => <button key={n} className="tile" onClick={nope}><TileArt name={n} /><b>{n}</b></button>)}</div>
+          <button className="clara-card" onClick={onOpen}><i className="badge">NEW</i><span className="clara-top"><AgentMark size={58} state="idle" /><span className="grow"><b>Plan a trip with Clara</b><span>Your AI travel agent, start to finish</span></span></span>
+            <span className="clara-ask"><Typing lines={IDEAS} /><i className="send"><ArrowUp size={18} /></i></span></button>
+          {resume && <><h2>Your trip</h2>{resume}</>}
           <h2>Recent searches</h2>
           <button className="recent" onClick={nope}><i>HOTELS</i><b>Goa</b><span>23 – 26 Jan 27</span></button>
-        </> : <><h1 className="trips-title">My trips</h1>{resume || <div className="empty"><h2>No upcoming trip yet</h2><p>Start with one sentence. You can invite friends after that.</p><button className="btn" onClick={onOpen}>Plan a group trip</button></div>}</>}
+        </> : <><h1 className="trips-title">My trips</h1>{resume || <div className="empty"><h2>No upcoming trip yet</h2><p>Tell Clara your idea and it will show up here.</p><button className="btn" onClick={onOpen}>Plan a trip with Clara</button></div>}</>}
       </div>
       {toast && <div className="toast" role="status">{toast}</div>}
       <nav className="tabbar" aria-label="Main">
@@ -83,7 +86,42 @@ function Home({ start, onOpen }: { start: 'home' | 'trips'; onOpen: () => void }
   )
 }
 
-// ---------- 2. Conversation ----------
+const IDEAS = ['Three days in the hills with friends', 'A quiet weekend by the sea', 'Somewhere cool in May, not far']
+
+/** Types out example ideas one after another, so the card looks like something you can talk to. */
+function Typing({ lines }: { lines: string[] }) {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [n, setN] = useState(still ? lines[0].length : 0)
+  const [i, setI] = useState(0)
+  useEffect(() => {
+    if (still) return
+    const full = n >= lines[i].length
+    const id = window.setTimeout(() => { if (full) { setI((i + 1) % lines.length); setN(0) } else setN(n + 1) }, full ? 2200 : 45)
+    return () => clearTimeout(id)
+  }, [n, i, lines, still])
+  return <span className="typing" aria-label={lines[0]}>{lines[i].slice(0, n)}<i /></span>
+}
+
+// ---------- 2. Meeting Clara ----------
+
+const CAN: [typeof Route, string][] = [[Route, 'Compare places, routes and prices'], [Users, 'Ask your friends what they want'], [BedDouble, 'Check the hotel before you book it'], [RefreshCw, 'Fix the plan if something changes']]
+const YOU: [typeof Route, string][] = [[MessageCircle, 'Tell me your idea in your own words'], [Pencil, 'Change anything, any time'], [Check, 'Say yes before I book anything']]
+
+function Meet({ onBack }: { onBack: () => void }) {
+  const list = (rows: typeof CAN) => <ul>{rows.map(([Icon, x]) => <li key={x}><Icon size={20} />{x}</li>)}</ul>
+  return (
+    <div className="screen">
+      <div className="scroll meet">
+        <header><button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button><AgentMark size={92} state="idle" /><h1>Hi Aarav, I'm Clara</h1><p>I'm an AI travel agent. I do the planning work, and you make the decisions.</p></header>
+        <section><h2>What I can do</h2>{list(CAN)}</section>
+        <section><h2>What you do</h2>{list(YOU)}</section>
+      </div>
+      <div className="dock"><button className="btn" onClick={() => go('chat')}>Tell Clara your idea</button></div>
+    </div>
+  )
+}
+
+// ---------- 3. Conversation ----------
 
 const wishesFrom = (words: string[]): Wish[] => [...new Set(words.flatMap((w): Wish[] => (w === 'sunrise' || w === 'sunset' || w === 'scenic' ? ['views'] : w === 'stargazing' ? ['stars'] : w === 'trek' ? ['trek'] : [])))]
 /** Which places answer which wish. */
@@ -107,6 +145,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
     setText(''); setProblem('')
     if (!u.destination && !u.size && !u.days) { setProblem("I couldn't find a place or group size in that. Try something like “six of us, three days in Aizawl from Guwahati”."); return }
     if (u.destination && !u.named.length) { setProblem(`I only have sample data for Aizawl, Nongjrong and Haflong in this demo, so I can't plan ${u.destination} yet.`); return }
+    if (u.small) { setProblem('This demo only has a plan for groups of 4 to 8 friends. Try something like “six of us, three days from Guwahati”.'); return }
     const size = Math.min(8, Math.max(4, u.size ?? 6))
     setThinking(true)
     setTrip((x) => ({ ...x, prompt: raw }))
@@ -130,10 +169,9 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
 
   return (
     <div className="screen">
-      <Top title="Plan a group trip" onBack={onBack} agent={fresh ? undefined : status} />
+      <Top title={fresh ? 'Clara' : 'Plan a trip'} onBack={fresh ? () => go('meet') : onBack} agent={fresh ? undefined : status} />
       <div className="scroll chat">
-        {fresh && <div className="opener"><AgentMark size={44} state="idle" /><p className="opener-who">Trip agent <AiTag /></p><h2>Hi Aarav, what's the trip?</h2>
-          <ol className="how">{['You tell me the idea', 'Your friends add their dates and budget', 'I make one plan, and you all decide'].map((x, i) => <li key={x}><i>{i + 1}</i>{x}</li>)}</ol></div>}
+        {fresh && <div className="opener"><AgentMark size={40} state="idle" /><div className="bubble agent"><b>Where would you like to go?</b><p>Tell me who's coming, how long you have, and what you enjoy. If you haven't picked a place, I'll help you choose.</p></div></div>}
         {problem && <div className="bubble agent bad" role="alert">{problem}</div>}
         {t.prompt && <div className="bubble me"><ReadText text={t.prompt} /></div>}
         {t.chatStep !== 'empty' && !thinking && <>
@@ -292,7 +330,7 @@ function DropOut({ id }: { id: string }) {
   ]
   const step = useSteps(steps.length, 650)
   const ready = step >= steps.length
-  const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: `approved the agent's fix after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
+  const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: `approved Clara's fix after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
   const max = Math.max(stuck, costs(t).each, p.after)
   return (
     <div className="screen">

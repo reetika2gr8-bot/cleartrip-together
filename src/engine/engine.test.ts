@@ -94,6 +94,10 @@ describe('understanding text', () => {
   it('reads the starter prompt', () => {
     expect(understand(STARTER)).toMatchObject({ size: 6, days: 3, named: ['aizawl', 'nongjrong'], origin: 'Guwahati', pace: 'relaxed' })
   })
+  it('notices trips too small for the demo plan', () => {
+    for (const x of ['a solo trip to Aizawl', 'two of us, 3 days', 'with my wife to Aizawl']) expect(understand(x).small).toBe(true)
+    expect(understand(STARTER).small).toBe(false)
+  })
   it('handles short requests', () => {
     expect(ask(base(), 'Kabir can\'t come').leave).toBe('kabir')
     expect(ask(base(), 'skip reiek').proposal!.next.places).not.toContain('reiek')

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, CircleAlert } from 'lucide-react'
 import { DATES, STAYS, TRAINS } from './engine/data'
 import { active, costs, askers, driveHours, gapOf, gotSomething, rupees, stayStatus } from './engine/engine'
@@ -6,14 +6,17 @@ import { phrases } from './engine/intent'
 import type { AgentState, Trip } from './engine/types'
 import { setTrip } from './store'
 
-/** Cleartrip's tick, drawn as a route between two stops. It draws itself while the agent works. */
-export const AgentMark = ({ state = 'done', size = 28 }: { state?: AgentState; size?: number }) => (
-  <svg className={'mark ' + state} width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-    <rect width="28" height="28" rx="8" fill="#ff501b" />
-    <path d="M7 14.500 L12 19.500 L21 9" pathLength="1" stroke="#fff" strokeWidth="2.400" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    <circle cx="7" cy="14.500" r="2.500" fill="#fff" /><circle className="end" cx="21" cy="9" r="2.500" fill="#fff" />
-  </svg>
-)
+/** Clara's mark: a C that is also a face. It blinks when still, and turns while Clara works. */
+export function AgentMark({ state = 'done', size = 28 }: { state?: AgentState; size?: number }) {
+  const id = useId()
+  return (
+    <svg className={'mark ' + state} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#ff8f3f" /><stop offset="1" stopColor="#ff3a1c" /></linearGradient></defs>
+      <path d="M25.200 6.800A13 13 0 1 0 25.200 25.200" fill="none" stroke={`url(#${id})`} strokeWidth="5" strokeLinecap="round" />
+      <g className="eyes" fill="#1b1b1b"><rect x="12.300" y="11.500" width="3.400" height="9" rx="1.700" /><rect x="19.300" y="11.500" width="3.400" height="9" rx="1.700" /></g>
+    </svg>
+  )
+}
 
 export const AiTag = () => <span className="ai-tag">AI</span>
 
@@ -24,7 +27,7 @@ export function AgentStrip({ state, text, progress, publish }: { state: AgentSta
   return (
     <div className={'strip ' + state} role="status">
       <AgentMark state={state} />
-      <div className="grow"><span className="strip-name">Trip agent <AiTag /></span><p>{text}</p></div>
+      <div className="grow"><span className="strip-name">Clara <AiTag /></span><p>{text}</p></div>
       {state === 'needs' && <span className="turn">Your turn</span>}
       {state === 'working' && <i className="run"><i style={progress === undefined ? undefined : { transform: `scaleX(${progress})` }} className={progress === undefined ? 'loop' : ''} /></i>}
     </div>
@@ -36,7 +39,7 @@ export const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () 
   {agent && <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />}
 </>)
 
-export const AiPick = () => <span className="suggested">Agent's pick</span>
+export const AiPick = () => <span className="suggested">Clara's pick</span>
 
 export type Step = [doing: string, found: string]
 

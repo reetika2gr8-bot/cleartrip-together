@@ -1,13 +1,13 @@
 # Cleartrip Together
 
-A design concept for the Razorpay Design Builder assignment: an AI group travel agent inside the Cleartrip mobile app. **It is not made by or connected to Cleartrip.** Prices, availability, hotel confirmations and friends' replies are sample data.
+A design concept for the Razorpay Design Builder assignment: Clara, an AI travel agent, inside the Cleartrip mobile app. **It is not made by or connected to Cleartrip.** Prices, availability, hotel confirmations and friends' replies are sample data.
 
 ## Try it
 
 You are Aarav, who plans the trip. A friend's phone appears next to yours once you share it. On a phone, switch between them at the top.
 
-1. Aarav: **Plan a group trip**, use the example, then **Share with friends**.
-2. Zoya: add ₹9,000 as the limit. Add what they'd like to do. Pick dates on Aarav's phone, compare where to go, then flights and trains, places, and two plans. The agent then asks the stay its questions.
+1. Aarav: **Plan a trip with Clara**, read the introduction, use the example, then **Share with friends**.
+2. Zoya: add ₹9,000 as the limit. Add what they'd like to do. Pick dates on Aarav's phone, compare where to go, then flights and trains, places, and two plans. Clara then asks the stay its questions.
 3. Swap, lock or remove anything, or type a request such as "make it cheaper".
 4. **Review and book.** Kabir drops out, and later the stay sells out during booking.
 

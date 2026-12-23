@@ -9,7 +9,7 @@ import { confirmPlan, log, patchMember, reply, setTrip, useTrip } from './store'
 import { FeedWho, Money, Thumb } from './ui'
 
 const STAGE_TEXT: Record<string, string> = {
-  home: 'Aarav is getting started', chat: 'Aarav is sorting out dates', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'The agent is checking the stay', places: 'Aarav is choosing places', compare: 'Aarav is comparing two plans',
+  home: 'Aarav is getting started', chat: 'Aarav is sorting out dates', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'Clara is checking the stay', places: 'Aarav is choosing places', compare: 'Aarav is comparing two plans',
 }
 
 const toggle = <T,>(xs: T[], x: T) => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x])
@@ -33,7 +33,7 @@ export function DetailsForm({ me, planned, onDone, children }: { me: Member; pla
       </fieldset>
       <fieldset><legend>What would make it a good trip?</legend><div className="chips">
         {(Object.keys(WISHES) as Wish[]).map((w) => <button type="button" key={w} className={'chip ' + (wishes.includes(w) ? 'on' : '')} aria-pressed={wishes.includes(w)} onClick={() => setWishes(toggle(wishes, w))}>{WISHES[w].label}</button>)}
-      </div><p className="hint">Friends can see this, so the agent can explain its choices.</p></fieldset>
+      </div><p className="hint">Friends can see this, so Clara can explain the plan.</p></fieldset>
       {!planned && <fieldset><legend>Have you been to any of these?</legend><div className="chips">
         {(Object.keys(DESTS) as DestId[]).map((d) => <button type="button" key={d} className={'chip ' + (been.includes(d) ? 'on' : '')} aria-pressed={been.includes(d)} onClick={() => setBeen(toggle(been, d))}>{DESTS[d].name}</button>)}
       </div></fieldset>}

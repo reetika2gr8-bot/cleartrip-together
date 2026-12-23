@@ -49,7 +49,7 @@ function App() {
       <aside className="demo" aria-label="About this demo">
         <div className="intro">
           {shared ? <><h1>{front === 'friend' ? `This is ${who}'s phone` : "You're Aarav, the planner"}</h1><p>{`${who} got your link, and can add details or just follow along. What one of you changes shows up on both phones.`}</p></>
-            : <><h1>You're Aarav, the planner</h1><p>You and your friends want to go away together, and planning it has fallen to you.</p></>}
+            : <><h1>You're Aarav, the planner</h1><p>You want to get away with friends, and planning it has fallen to you.</p></>}
         </div>
         {shared && <div className="switch" role="group" aria-label="Whose phone"><button aria-pressed={front === 'aarav'} onClick={() => setFront('aarav')}>Aarav</button><button aria-pressed={front === 'friend'} onClick={() => setFront('friend')}>{who}</button></div>}
         <button className="reset" onClick={reset} aria-label="Start the demo again"><RotateCcw size={15} /><span>Start again</span></button>
