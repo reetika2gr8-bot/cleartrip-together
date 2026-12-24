@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import { PLACES, STAYS, TRAINS } from './engine/data'
-import { active, costs, fitRooms, merge, nameOf, newTrip, stayStatus, toggle } from './engine/engine'
+import { PLACES, STARTER, STAYS, TRAINS } from './engine/data'
+import { active, costs, fitRooms, merge, nameOf, newTrip, planFor, stayStatus, suggest, toggle } from './engine/engine'
+import { understand } from './engine/intent'
 import type { EatId, Idea, Member, PlaceId, Proposal, StayId, Topic, TrainId, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
@@ -132,18 +133,29 @@ export const answerIdea = (topic: Topic, id: number, yes: boolean) => setTrip((t
 })
 
 /** One friend has an idea, the others are happy. Zoya answers last, so there is time to answer on her phone. */
-function simulateReview(topic: Topic) {
+function simulateReview(topic: Topic, zoyaWaits = 9000) {
   const idea = ((): Pick<Idea, 'who' | 'kind' | 'item' | 'note'> | null => {
     if (topic === 'places') return !trip.eats.includes('cafe1964') ? { who: 'Meera', kind: 'eat', item: 'cafe1964', note: 'Can we stop at 1964 Café? I want that city view with a coffee.' } : null
     if (topic === 'travel') return trip.train !== 'sleeper' ? { who: 'Kabir', kind: 'ride', item: 'sleeper', note: 'Sleeper is a lot cheaper. Should we take that?' } : null
     return trip.stay !== 'tlangview' ? { who: 'Meera', kind: 'stay', item: 'tlangview', note: 'Could we stay in town, closer to the cafés?' } : null
   })()
   const wait = active(trip).filter((m) => m.role !== 'coordinator' && !heard(trip, topic, m.id)).sort((a, b) => Number(a.id === 'zoya') - Number(b.id === 'zoya'))
-  wait.forEach((m, i) => later(1500 + i * 1300 + (m.id === 'zoya' ? 9000 : 0), () => {
+  wait.forEach((m, i) => later(1500 + i * 1300 + (m.id === 'zoya' ? zoyaWaits : 0), () => {
     if (heard(trip, topic, m.id)) return
     if (idea?.who === m.name) suggestIdea(topic, idea)
     else looksGood(topic, m.id)
   }))
+}
+
+/** For people trying the demo: starts from the example trip with the itinerary already out for review. Zoya gets a minute to answer. */
+export function startAtReview() {
+  resetDemo()
+  const u = understand(STARTER)
+  setTrip((x) => {
+    const y: Trip = { ...x, prompt: STARTER, chatStep: 'understood', wants: { where: ['aizawl'], sure: ['Who', 'When', 'From'] }, date: u.date ?? 'ny', budgetFrom: u.from ?? 5000, budget: 15000, wishes: u.wishes, food: u.food, been: u.been, destination: 'aizawl' }
+    return log({ ...planFor({ ...y, ...suggest(y) }), shared: true, stage: 'ask-places', reviews: { places: { ok: [], ideas: [] } } }, 'Aarav', 'asked everyone to check the itinerary')
+  })
+  simulateReview('places', 60000)
 }
 
 // Sample replies run on timers, so pick them up again after a reload.

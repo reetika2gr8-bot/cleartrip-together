@@ -16,13 +16,13 @@ const HelpButton = ({ me }: { me: Member }) => me.role !== 'viewer' ? null : me.
   ? <button className="btn ghost" disabled><Lock size={15} /> Asked Aarav</button>
   : <button className="btn ghost" onClick={() => setTrip((x) => log(patchMember(x, me.id, { asksToHelp: true }), me.name, 'asked to help plan'))}>Help plan</button>
 
-/** What a friend sees after opening the link. There is nothing to fill in. */
-export function FriendApp({ id }: { id: string }) {
+/** What a friend sees. It follows the plan from the first details, and there is nothing to fill in. */
+export function FriendApp({ id, onSkip }: { id: string; onSkip: () => void }) {
   const t = useTrip()
   const me = t.members.find((m) => m.id === id)
   if (!me) return <div className="screen pad"><h1>This trip has started over</h1><p>Ask Aarav for a new link.</p></div>
-  if (!t.shared || t.chatStep === 'empty')
-    return <div className="screen pad empty"><FriendEmpty /><h1>No trip to show yet</h1><p>When Aarav shares the trip link, it opens here and stays up to date.</p></div>
+  if (t.chatStep === 'empty')
+    return <div className="screen pad empty"><FriendEmpty /><h1>No trip to show yet</h1><p>When Aarav starts planning, you can follow it here live.</p><button className="btn ghost skip-here" onClick={onSkip}>Skip to Zoya's part</button></div>
   if (me.status === 'left')
     return <div className="screen pad empty"><FriendEmpty /><h1>You've left this trip</h1><p>Aarav has been told. You can still ask to rejoin until it's booked.</p></div>
 

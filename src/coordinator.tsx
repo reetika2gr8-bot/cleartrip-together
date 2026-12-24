@@ -20,12 +20,12 @@ import { Avatar, Money, Sheet, Thumb, Delta } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 
-export function CoordinatorApp({ openFriend, failNext, onFailed }: { openFriend: (id: string) => void; failNext: boolean; onFailed: () => void }) {
+export function CoordinatorApp({ openFriend, failNext, onFailed, inTrip }: { inTrip: boolean; openFriend: (id: string) => void; failNext: boolean; onFailed: () => void }) {
   const t = useTrip()
   const [leaver, setLeaver] = useState('kabir')
   const [sharing, setSharing] = useState(false)
   // Every visit starts on Home, even with a trip saved, so nobody lands mid-conversation.
-  const [home, setHome] = useState<'home' | 'trips' | null>('home')
+  const [home, setHome] = useState<'home' | 'trips' | null>(inTrip ? null : 'home')
   if (t.stage === 'home' || home) return <Home start={home ?? 'home'} onOpen={() => { setHome(null); if (!t.prompt) go('meet') }} />
   const toHome = () => setHome('home')
   const drop = (id: string) => { setLeaver(id); go('dropout') }

@@ -4,7 +4,7 @@ A design concept for the Razorpay Design Builder assignment: Clara, an AI travel
 
 ## Try it
 
-You are Aarav, who plans the trip. A friend's phone appears next to yours once you share it. On a phone, switch between them at the top.
+You are Aarav, who plans the trip. Zoya's phone sits next to yours and follows along live, with no link needed. On a phone, switch between them at the top. **Skip to Zoya's part** opens a ready-made itinerary, so you can try the friend's side straight away.
 
 1. Aarav: **Plan a trip with Clara**, then **Plan your trip with Clara**. Tap in the details, type them, say them, or use the example. The budget is a range that moves in steps of ₹5,000.
    The example is for New Year weekend, when nothing in Aizawl fits ₹10,000. Clara says why and offers three ways on: a higher budget, a similar place, or a cheaper weekend. The New Year price rises are samples (`PEAK` in `data.ts`).
