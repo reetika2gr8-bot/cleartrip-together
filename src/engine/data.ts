@@ -88,6 +88,14 @@ export const TRAINS: Record<TrainId, { name: string; trip: string; fare: number;
   alliance: { name: 'Alliance Air', trip: 'Flight', fare: 6210, note: 'Direct, 1 hr 10 min to Lengpui airport', times: '11:00 am to 12:10 pm' },
   flight: { name: 'IndiGo', trip: 'Flight', fare: 7662, note: 'Direct, 1 hr 10 min to Lengpui airport', times: '12:20 pm to 1:30 pm' },
 }
+/**
+ * Names and times from the published timetables, checked December 2026: etrain.info for 15609 and 15610,
+ * trip.com for 9I 784. IndiGo's return time is not known, so its flight home uses the same time as a sample.
+ */
+export const JOURNEYS = {
+  rail: { home: 'GHY', there: 'Sairang', code: 'SANG', out: { name: '15609 Guwahati–Sairang Express', takes: '13 hr 30 min' }, back: { name: '15610 Sairang–Guwahati Express', takes: '13 hr 30 min', leave: '7:00 pm', arrive: '8:30 am' } },
+  air: { home: 'GAU', there: 'Lengpui', code: 'AJL', out: { name: 'Alliance Air 9I 783', takes: '1 hr 10 min' }, back: { name: 'Alliance Air 9I 784', takes: '1 hr 5 min', leave: '3:20 pm', arrive: '4:25 pm' } },
+}
 export const FLIGHT_SOURCE = 'https://www.cleartrip.com/flight-schedule/guwahati-aizawl-flights.html'
 
 export const MEALS_PER_DAY = 500

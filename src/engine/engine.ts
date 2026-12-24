@@ -163,7 +163,7 @@ function stops(t: Trip): Day[] {
       {
         day: d[3], title: 'Fly home', slots: [
           ...(south ? [...reiek('8:00 am', "Too tight before the flight. I'd drop one stop"), ...at('temple', '10:30 am', 'Services are on, so only from outside')] : [{ time: '8:30 am', text: 'Slow breakfast at the stay', note: sunday }]),
-          { time: '11:00 am', text: 'Leave for Lengpui' }, { time: '2:10 pm', text: 'Flight to Guwahati', note: 'Sample time' },
+          { time: '12:30 pm', text: 'Leave for Lengpui' }, { time: '3:20 pm', text: 'Flight to Guwahati', note: t.train === 'alliance' ? 'Alliance Air 9I 784' : 'Sample time' },
         ],
       },
     ]

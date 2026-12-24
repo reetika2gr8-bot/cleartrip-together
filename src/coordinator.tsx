@@ -10,12 +10,13 @@ import { StayStep, Travel, Where } from './decide'
 import { OverBudget } from './budget'
 import { Places, RouteStep } from './places'
 import { PlanScreen, ProposalBody } from './plan'
+import { Booked } from './booked'
 import { ChatBox } from './chat'
 import { Ready } from './ready'
 import { GroupReview } from './review'
 import { Voice } from './voice'
 import { AGENT, askToConfirm, commit, confirmPlan, later, getTrip, log, setTrip, shareTrip, useTrip } from './store'
-import { Avatar, FeedWho, Money, Photo, Sheet, Thumb, Delta } from './ui'
+import { Avatar, Money, Sheet, Thumb, Delta } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 
@@ -428,21 +429,6 @@ function Review() {
       {sold && p ? <div className="dock"><button className="btn" onClick={() => { commit({ ...p, feedText: `approved ${STAYS[p.next.stay].name} after the sell-out` }, 'Aarav'); setPhase('idle') }}>Switch to {STAYS[p.next.stay].name}</button><button className="btn ghost" onClick={() => go('plan')}>Look at the plan instead</button></div>
         : !allConfirmed(t) && !t.askedToConfirm ? <div className="dock"><button className="btn" onClick={askToConfirm}><Users size={17} /> Ask everyone to confirm</button><p className="hint center">You can book once everyone is in.</p></div>
         : <div className="dock">{block && !busy && allConfirmed(t) && <p className="err">{block}.</p>}<button className="btn" disabled={!!block || busy} onClick={book}>{busy ? <><LoaderCircle className="spin" size={18} /> {phase === 'train' ? `Holding ${ride} seats` : 'Booking the stay'}</> : <>Let Clara book it for {rupees(c.bookable)}</>}</button><p className="hint center">Simulated. No payment is taken.</p></div>}
-    </div>
-  )
-}
-
-function Booked({ onTrips }: { onTrips: () => void }) {
-  const t = useTrip()
-  const c = costs(t)
-  return (
-    <div className="screen">
-      <div className="scroll booked"><div className="booked-art"><Photo name="stars" kind="stars"><h1>Aizawl is on</h1></Photo><div className="stamp"><Check size={30} strokeWidth={3} /></div></div>
-        <p className="muted booked-sum">{active(t).length} friends, {DATES[t.date ?? 'ny'].label}. <Money value={c.each} /> each. This booking is simulated.</p>
-        <ul className="book-list"><li><Check size={18} className="ok-text" /><div className="grow"><b>{TRAINS[t.train].trip}s</b><p>{isAir(t.train) ? `${DATES[t.date ?? 'ny'].days[1]}, ${TRAINS[t.train].times.split(' to ')[0]} and ${DATES[t.date ?? 'ny'].days[3]}, 2:10 pm` : `${DATES[t.date ?? 'ny'].days[0]} and ${DATES[t.date ?? 'ny'].days[3]}, 7:00 pm`}</p></div></li><li><Check size={18} className="ok-text" /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{roomText(t.rooms)}, 2 nights</p></div></li><li><span className="state"><i /></span><div className="grow"><b>{CARS[t.car].name} and driver</b><p>Arrange when you arrive</p></div></li><li><span className="state"><i /></span><div className="grow"><b>Inner Line Permits</b><p>Carry ID for the counter when you arrive</p></div></li></ul>
-        <h2>Who did what</h2><ul className="feed long">{t.feed.filter((f) => f.pieces.length || f.who === AGENT || f.delta !== undefined || /chose|booked/.test(f.text)).slice().reverse().map((f) => <li key={f.id}><FeedWho who={f.who} text={f.text} />{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>
-      </div>
-      <div className="dock"><button className="btn" onClick={onTrips}>See it in My Trips</button></div>
     </div>
   )
 }

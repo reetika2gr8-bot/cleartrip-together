@@ -88,7 +88,7 @@ const Explore = ({ label, onClick }: { label: string; onClick: () => void }) => 
 type Leg = [day: number, time: string]
 const LEGS = (id: TrainId): { leave: Leg; arrive: Leg; home: Leg } => {
   const [from, to] = TRAINS[id].times.split(' to ')
-  return isAir(id) ? { leave: [1, from], arrive: [1, to], home: [3, '3:20 pm'] } : { leave: [0, from], arrive: [1, to], home: [4, to] }
+  return isAir(id) ? { leave: [1, from], arrive: [1, to], home: [3, '4:25 pm'] } : { leave: [0, from], arrive: [1, to], home: [4, to] }
 }
 
 /** A journey the way a ticket shows it: when you leave, when you arrive, and what happens in between. */
