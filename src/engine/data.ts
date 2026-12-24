@@ -1,4 +1,4 @@
-import type { CarId, DateId, DestId, PlaceId, StayId, TrainId, Wish } from './types'
+import type { CarId, DateId, DestId, EatId, PlaceId, StayId, TrainId, Wish } from './types'
 
 // Everything here is sample data unless `source` names where a fact came from.
 
@@ -27,9 +27,27 @@ export const PLACES: Record<PlaceId, Place> = {
   vantawng: { name: 'Vantawng Falls', kind: 'falls', side: 'south', visit: '1.5 hr', driveMins: 240, distance: 'Further south', fee: 350, carExtra: 1500, why: 'A tall waterfall past Hmuifang.', watch: 'Makes Saturday a long driving day', source: 'Drive time is a sample' },
 }
 
+/** Real restaurants. Prices are samples, and `stories` links to the people who wrote about them. */
+export interface Eat { name: string; what: string; cost: number; why: string; watch?: string; stories: Story[]; /** Only makes sense when this place is in the plan. */ near?: PlaceId }
+
+const ANTARA = { who: 'Antara Choudhury', when: 'Mar 2026', url: 'https://rangersofmountains.com/blogs/travel/best-restaurants-cafes-in-aizawl-where-to-eat-in-mizorams-capital-tried-tested/', site: 'rangersofmountains.com' }
+const PRAKRITI = { who: 'Prakriti Arora', when: 'Visited Apr 2026', url: 'https://escapetolandscapes.com/2026/05/ultimate-first-timers-aizawl-champaimizoram-itinerary/', site: 'escapetolandscapes.com' }
+
+export const EATS: Record<EatId, Eat> = {
+  mizodiner: { name: 'Mizo Diner', what: 'Mizo food, dinner', cost: 400, why: 'Two travel bloggers name it for local food, and it has a vegetarian thali.', stories: [{ ...ANTARA, text: 'Lists pork, chicken, beef and vegetarian thalis.' }, { ...PRAKRITI, text: 'Recommends it for “authentic Mizo food”.' }] },
+  gunners: { name: "Gunner's Inn", what: 'Mizo thali, lunch', cost: 250, near: 'reiek', why: "It's at Reiek, so lunch needs no extra drive.", watch: "Not on maps, and I couldn't confirm a vegetarian meal", stories: [{ ...ANTARA, text: 'Ate a full pork thali here on a Reiek trip.' }] },
+  onlyplace: { name: 'TheOnlyPlace', what: 'Café', cost: 350, why: 'Most of Aizawl shuts on Sunday. This café is said to stay open.', watch: 'Only one blog says so. Call before you go', stories: [{ ...PRAKRITI, text: 'Calls it the “only cafe open on Sundays”.' }] },
+  cafe1964: { name: '1964 Café', what: 'Coffee with a view', cost: 150, why: 'One traveller’s favourite café, for its coffee and its view of the city.', stories: [{ ...PRAKRITI, text: 'Picked it for “best coffee and best views of the city”.' }] },
+  redpepper: { name: 'Red Pepper', what: 'Mizo and continental, dinner', cost: 450, why: 'A gentler start if Mizo food is new to you. It’s central too.', stories: [{ ...PRAKRITI, text: '“Mizo food with a more familiar taste.”' }, { ...ANTARA, text: 'The first restaurant they tried in Aizawl.' }] },
+}
+
+/** What three days can hold without rushing. */
+export const FITS = { places: 5, eats: 4 }
+
 export const SET_ASIDE = [
   { name: 'Tam Dil lake', reason: 'East of Aizawl, away from every other stop. It would take most of a day.' },
   { name: 'Phawngpui peak', reason: 'Too far south for a three-day trip.' },
+  { name: '14Beans café', reason: "A blogger found it shuts by about 7 pm. You'd still be out for sunset." },
 ]
 
 export interface Stay {
@@ -51,6 +69,7 @@ export const DAYS = 3
 export const STAYS: Record<StayId, Stay> = {
   hillcrest: { name: 'Hillcrest Homestay', area: 'Durtlang ridge', double: 2000, triple: 2500, doubles: 4, triples: 1, bookable: true, check: 'confirmed', checkText: 'Property confirmed', perks: ['Valley view', 'Breakfast'] },
   tlangview: { name: 'Tlang View Hotel', area: 'Central Aizawl', double: 2800, triple: 3500, doubles: 6, triples: 2, bookable: true, check: 'listed', checkText: 'Listed, not confirmed yet', perks: ['Lift', 'Restaurant'] },
+  skyline: { name: 'Skyline Suites', area: 'Zarkawt, Aizawl', double: 3600, triple: 4500, doubles: 6, triples: 2, bookable: true, check: 'listed', checkText: 'Listed, not confirmed yet', perks: ['Room heaters', 'City view'] },
   lodge: { name: 'State tourist lodge', area: 'Aizawl', double: 1400, triple: 1900, doubles: 4, triples: 2, bookable: false, check: 'unable', checkText: "Couldn't confirm by phone", perks: ['Government run', 'Basic rooms'] },
 }
 
@@ -65,7 +84,9 @@ export const CARS: Record<CarId, { name: string; seats: number; perDay: number }
 export const TRAINS: Record<TrainId, { name: string; trip: string; fare: number; note: string; times: string }> = {
   ac3: { name: 'AC 3 Tier', trip: 'Night train', fare: 1600, note: 'Air-conditioned, bedding provided', times: '7:00 pm to 8:30 am' },
   sleeper: { name: 'Sleeper', trip: 'Night train', fare: 600, note: 'No air conditioning, bring a blanket', times: '7:00 pm to 8:30 am' },
-  flight: { name: 'Direct flight', trip: 'Flight', fare: 7662, note: 'IndiGo, 1 hr 10 min to Lengpui airport', times: '12:20 pm to 1:30 pm' },
+  ac2: { name: 'AC 2 Tier', trip: 'Night train', fare: 2300, note: 'Wider berths with curtains', times: '7:00 pm to 8:30 am' },
+  alliance: { name: 'Alliance Air', trip: 'Flight', fare: 6210, note: 'Direct, 1 hr 10 min to Lengpui airport', times: '11:00 am to 12:10 pm' },
+  flight: { name: 'IndiGo', trip: 'Flight', fare: 7662, note: 'Direct, 1 hr 10 min to Lengpui airport', times: '12:20 pm to 1:30 pm' },
 }
 export const FLIGHT_SOURCE = 'https://www.cleartrip.com/flight-schedule/guwahati-aizawl-flights.html'
 
@@ -80,7 +101,7 @@ export const DATES: Record<DateId, { label: string; short: string; moon: string;
 export const NAMES = ['Aarav', 'Meera', 'Kabir', 'Zoya', 'Dev', 'Lalit', 'Tara', 'Imran']
 
 export const STARTER =
-  "Six of us are free 5–7 February, with up to ₹9,000 each. We want to go to Aizawl from Guwahati. We love sunsets and stars, not long drives. Two are vegetarian."
+  "Six of us are free 5–7 February, with ₹5,000 to ₹10,000 each. We want to go to Aizawl from Guwahati. We love sunsets and stars, not long drives. Two are vegetarian."
 
 // ---------- What the coordinator can ask for ----------
 
@@ -132,11 +153,11 @@ export const DESTS: Record<DestId, Destination> = {
 }
 
 /** Traveller accounts for single places. Places without one say so on the card. */
-export const STORIES: Partial<Record<PlaceId, Story>> = {
-  reiek: { who: 'Suraj Kumar Nath', when: 'Jun 2019', text: 'Went with eight college friends. The fog cleared at the top, and the wind was strong enough to take a cap.', url: 'https://rootsandleisure.com/?p=17018', site: 'rootsandleisure.com' },
-  vantawng: { who: 'Aravind Gundumane', when: 'Nov 2022', text: 'The last 4 to 5 km is a narrow concrete road, and a tyre slipped off its edge. Nobody else was there.', url: 'https://aravindgundumane.com/2022/11/vantawng-and-tuirihiau-waterfalls-mizoram', site: 'aravindgundumane.com' },
-  temple: { who: 'Aravind Gundumane', when: 'Nov 2022', text: 'Found it calm, with twelve main doors.', url: 'https://aravindgundumane.com/2022/11/best-places-to-visit-in-aizawl', site: 'aravindgundumane.com' },
-  durtlang: { who: 'Suvendu Rout', when: 'Visited Mar 2023', text: 'Missed it, and listed it for next time because of the wide view.', url: 'https://stampedmoments.com/?p=26675', site: 'stampedmoments.com' },
+export const STORIES: Partial<Record<PlaceId, Story[]>> = {
+  reiek: [{ who: 'Suraj Kumar Nath', when: 'Jun 2019', text: 'Went with eight college friends. The fog cleared at the top, and the wind was strong enough to take a cap.', url: 'https://rootsandleisure.com/?p=17018', site: 'rootsandleisure.com' }, { ...PRAKRITI, text: 'Found it easy to reach for everyone, and allows about 2 hours for the drive.' }],
+  vantawng: [{ who: 'Aravind Gundumane', when: 'Nov 2022', text: 'The last 4 to 5 km is a narrow concrete road, and a tyre slipped off its edge. Nobody else was there.', url: 'https://aravindgundumane.com/2022/11/vantawng-and-tuirihiau-waterfalls-mizoram', site: 'aravindgundumane.com' }],
+  temple: [{ who: 'Aravind Gundumane', when: 'Nov 2022', text: 'Found it calm, with twelve main doors.', url: 'https://aravindgundumane.com/2022/11/best-places-to-visit-in-aizawl', site: 'aravindgundumane.com' }],
+  durtlang: [{ who: 'Suvendu Rout', when: 'Visited Mar 2023', text: 'Missed it, and listed it for next time because of the wide view.', url: 'https://stampedmoments.com/?p=26675', site: 'stampedmoments.com' }],
 }
 
 /**

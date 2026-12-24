@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CalendarDays, Check, ChevronRight, CircleHelp, Heart, MapPin, Utensils, Users, Wallet } from 'lucide-react'
 import { DATES, DESTS, WISHES } from './engine/data'
 import { andList, rupees } from './engine/engine'
-import { names, type Basics, type Field } from './engine/intent'
+import { names, rangeText, STEP, type Basics, type Field, type Range } from './engine/intent'
 import type { DateId, DestId, Wish } from './engine/types'
 import { Sheet, Thumb } from './ui'
 
@@ -17,7 +17,7 @@ function shown(b: Basics, f: Field) {
   if (f === 'wishes') return b.wishes === 'any' || !b.wishes?.length ? 'No preference' : cap(b.wishes.map((w) => WISHES[w].short).join(', '))
   if (f === 'extra') return [...b.extra!.food, ...(b.extra!.been.length ? [`been to ${andList(b.extra!.been.map((d) => DESTS[d].name))}`] : [])].join(', ') || null
   if (f === 'people') return `${b.people}, including you`
-  return b.limit === 'any' ? 'No fixed budget' : `Up to ${rupees(b.limit as number)}`
+  return b.limit === 'any' ? 'No fixed budget' : rangeText(...(b.limit as Range))
 }
 
 export const Fields = ({ value, onOpen }: { value: Basics; onOpen: (f: Field) => void }) => (
@@ -75,14 +75,21 @@ function PeoplePicker({ value, save, onClose }: { value: number | null; save: (v
   </Sheet>
 }
 
-function BudgetPicker({ value, save, onClose }: { value: Basics['limit']; save: (v: number | 'any') => void; onClose: () => void }) {
-  const [text, setText] = useState(typeof value === 'number' ? String(value) : '')
-  const n = Number(text.replace(/\D/g, '')), bad = text !== '' && n < 1000
-  return <Sheet title="What's your budget?" onClose={onClose} footer={<div className="row"><button className="btn ghost" onClick={() => save('any')}>No fixed budget</button><button className="btn grow" disabled={!text || bad} onClick={() => save(n)}>Done</button></div>}>
-    <label className="lbl" htmlFor="my-budget">The most you want to spend, per person</label>
-    <div className="rupee-input"><span>₹</span><input id="my-budget" inputMode="numeric" placeholder="9,000" value={text} onChange={(e) => setText(e.target.value.replace(/[^\d,]/g, ''))} /></div>
-    <div className="chips">{[8000, 9000, 12000].map((x) => <button type="button" key={x} className={'chip ' + (n === x ? 'on' : '')} aria-pressed={n === x} onClick={() => setText(String(x))}>{rupees(x)}</button>)}</div>
-    {bad ? <p className="err" role="alert">That looks too low. Enter at least ₹1,000.</p> : <p className="hint">It covers travel, stay, car and food. I'll keep the plan under it and tell you when something goes over.</p>}
+const LOW = STEP, HIGH = 6 * STEP
+
+function BudgetPicker({ value, save, onClose }: { value: Basics['limit']; save: (v: Range | 'any') => void; onClose: () => void }) {
+  const [[from, to], setV] = useState<Range>(Array.isArray(value) ? value : [LOW, 2 * STEP])
+  const top = Math.max(HIGH, to), at = (n: number) => `${((n - LOW) / (top - LOW)) * 100}%`
+  return <Sheet title="What's your budget?" onClose={onClose} footer={<div className="row"><button className="btn ghost" onClick={() => save('any')}>No fixed budget</button><button className="btn grow" onClick={() => save([from, to])}>Done</button></div>}>
+    <p>For each person, everything included.</p>
+    <div className="range-ends"><div><small>From</small><b>{rupees(from)}</b></div><i /><div><small>To</small><b>{rupees(to)}</b></div></div>
+    <div className="range"><span className="range-fill" style={{ left: at(from), right: `calc(100% - ${at(to)})` }} />
+      {Array.from({ length: (top - LOW) / STEP + 1 }, (_, i) => LOW + i * STEP).map((n) => <i key={n} style={{ left: at(n) }} className={n >= from && n <= to ? 'in' : ''} />)}
+      <input type="range" aria-label="Budget from" min={LOW} max={top} step={STEP} value={from} aria-valuetext={rupees(from)} onChange={(e) => setV([Math.min(Number(e.target.value), to - STEP), to])} />
+      <input type="range" aria-label="Budget to" min={LOW} max={top} step={STEP} value={to} aria-valuetext={rupees(to)} onChange={(e) => setV([from, Math.max(Number(e.target.value), from + STEP)])} /></div>
+    <div className="range-scale"><small>{rupees(LOW)}</small><small>{rupees(top)}</small></div>
+    <p className="step-note">You can change it in steps of <b>{rupees(STEP)}</b>.</p>
+    <p className="hint">I'll keep the plan under the higher amount, and tell you when something goes over.</p>
   </Sheet>
 }
 

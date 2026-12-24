@@ -1,12 +1,27 @@
 export type PlaceId = 'reiek' | 'durtlang' | 'temple' | 'stars' | 'sunrise' | 'hmuifang' | 'vantawng'
-export type StayId = 'hillcrest' | 'tlangview' | 'lodge'
+/** Restaurants and cafés. */
+export type EatId = 'mizodiner' | 'gunners' | 'onlyplace' | 'cafe1964' | 'redpepper'
+export type StayId = 'hillcrest' | 'tlangview' | 'skyline' | 'lodge'
 export type CarId = 'hatch' | 'mid' | 'suv' | 'two'
-export type TrainId = 'ac3' | 'sleeper' | 'flight'
+export type TrainId = 'ac3' | 'sleeper' | 'ac2' | 'alliance' | 'flight'
 export type DestId = 'aizawl' | 'nongjrong' | 'haflong'
 export type Wish = 'views' | 'stars' | 'trek' | 'falls' | 'culture'
 export type DateId = 'jan' | 'feb'
 export type Piece = 'stay' | 'car' | 'train' | PlaceId
-export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'travel' | 'places' | 'compare' | 'stay' | 'plan' | 'dropout' | 'review' | 'booked'
+export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'places' | 'route' | 'ask-places' | 'travel' | 'ask-travel' | 'stay' | 'ask-stay' | 'plan' | 'dropout' | 'review' | 'booked'
+
+/** The three points where friends look before anything is settled. */
+export type Topic = 'places' | 'travel' | 'stay'
+
+/** A change a friend would like. The coordinator decides. */
+export interface Idea {
+  id: number
+  who: string
+  kind: 'place' | 'eat' | 'ride' | 'stay'
+  item: string
+  note: string
+  state: 'open' | 'added' | 'declined'
+}
 
 export interface Member {
   id: string
@@ -40,6 +55,8 @@ export interface Trip {
   wants: { where: DestId[]; sure: string[] }
   /** The most each person should pay. One number for the whole group, set by the coordinator. */
   budget: number | null
+  /** The lower end of the budget range. Both ends move in steps of ₹5,000. */
+  budgetFrom: number
   wishes: Wish[]
   food: string[]
   /** Places some of the group have already visited. */
@@ -50,8 +67,15 @@ export interface Trip {
   pace: 'relaxed' | 'packed'
   date: DateId | null
   members: Member[]
-  shortlist: PlaceId[]
   places: PlaceId[]
+  eats: EatId[]
+  /** Journeys and stays being compared. The chosen ones are `train` and `stay`. */
+  rides: TrainId[]
+  stays: StayId[]
+  /** What friends said at each review. A missing topic has not been sent yet. */
+  reviews: Partial<Record<Topic, { ok: string[]; ideas: Idea[] }>>
+  /** How many seconds Clara worked on each step. A step with a time is not run again. */
+  thought: Record<string, number>
   planName: string
   stay: StayId
   rooms: { doubles: number; triples: number }
@@ -62,8 +86,6 @@ export interface Trip {
   soldOut: StayId[]
   /** Stays that have answered the agent's questions about rooms. */
   stayOk: StayId[]
-  /** The travel comparison has been shown, so going back to it skips the work. */
-  travelSeen?: boolean
   dropoutDone: boolean
   booking: { train: 'none' | 'held'; stay: 'none' | 'held' }
   askedToConfirm: boolean

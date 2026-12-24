@@ -1,14 +1,24 @@
-import { DATES, DESTS, PLACES, WISHES } from './data'
-import { andList, active, costs, driveHours, findOptions, gapOf, rupees, swapStay, stayAnswers, swapTrain, togglePlace } from './engine'
-import type { DateId, DestId, PlaceId, Proposal, Trip, Wish } from './types'
+import { DATES, DESTS, EATS, PLACES, WISHES } from './data'
+import { andList, active, costs, driveHours, findOptions, gapOf, rupees, swapStay, stayAnswers, swapTrain, toggleEat, togglePlace, isAir } from './engine'
+import type { DateId, DestId, EatId, PlaceId, Proposal, Trip, Wish } from './types'
 
 const WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
 const DATE = /\b(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|–|to)\s*\d{1,2}(?:st|nd|rd|th)?)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i
 const WISH_WORDS: Record<Wish, RegExp> = { views: /sunrise|sunset|scenic|\bviews?\b/i, stars: /\bstars?\b|stargaz/i, trek: /\btrek|\bhik/i, falls: /waterfall/i, culture: /\blocal (?:places|culture)|temple/i }
 const num = (s: string) => WORDS[s.toLowerCase()] ?? Number(s)
 
+/** Both ends of a budget, each a multiple of STEP. */
+export type Range = [from: number, to: number]
+export const STEP = 5000
+/** Moves any amounts someone typed onto the ₹5,000 steps. The top rounds up, so nothing they named is cut. */
+export function toRange(from: number | null, to: number): Range {
+  const top = Math.max(2 * STEP, Math.ceil(to / STEP) * STEP)
+  return [Math.min(top - STEP, Math.max(STEP, Math.floor((from ?? STEP) / STEP) * STEP)), top]
+}
+export const rangeText = (from: number, to: number) => `${rupees(from)} to ${rupees(to)}`
+
 /** What someone can set by tapping. null means not answered, 'any' means they said they don't know yet. */
-export interface Basics { where: DestId[] | 'any' | null; date: DateId | null; people: number | null; limit: number | 'any' | null; wishes: Wish[] | 'any' | null; extra: { food: string[]; been: DestId[] } | null }
+export interface Basics { where: DestId[] | 'any' | null; date: DateId | null; people: number | null; limit: Range | 'any' | null; wishes: Wish[] | 'any' | null; extra: { food: string[]; been: DestId[] } | null }
 export type Field = keyof Basics
 export const EMPTY: Basics = { where: null, date: null, people: null, limit: null, wishes: null, extra: null }
 export const anySet = (b: Basics) => Object.values(b).some((v) => v !== null)
@@ -21,7 +31,7 @@ export function sentence(b: Basics) {
     b.where === 'any' ? 'Not sure where yet' : b.where && names(b.where),
     b.date && DATES[b.date].label,
     b.people && `${b.people} people`,
-    b.limit === 'any' ? 'no fixed budget' : b.limit && `up to ${rupees(b.limit)} each`,
+    b.limit === 'any' ? 'no fixed budget' : b.limit && `${rangeText(...b.limit)} each`,
   ].filter(Boolean).join(', ')
   return [
     parts && parts[0].toUpperCase() + parts.slice(1),
@@ -31,7 +41,7 @@ export function sentence(b: Basics) {
   ].filter(Boolean).map((x) => x + '.').join(' ')
 }
 
-export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; wishes: Wish[]; food: string[]; been: DestId[]; limit: number | null; date: DateId | null; /** Dates the demo has no prices for. */ otherDate: string | null }
+export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; wishes: Wish[]; food: string[]; been: DestId[]; /** The amounts as typed, before they move to ₹5,000 steps. */ from: number | null; limit: number | null; date: DateId | null; /** Dates the demo has no prices for. */ otherDate: string | null }
 
 /** Rule-based reading of the first message. No language model is involved. */
 export function understand(text: string): Understood {
@@ -40,6 +50,8 @@ export function understand(text: string): Understood {
   const days = t.match(/\b(\d{1,2}|two|three|four|five|six|seven)[\s-]*days?/i)
   const from = t.match(/\bfrom\s+([A-Z][a-z]+)/)
   const limit = t.match(/(?:₹|rs\.?|inr|under|below|budget(?: of| is)?)\s*₹?\s*(\d[\d,]*)\s*(k)?/i)
+  const span = t.match(/(?:₹|rs\.?|inr)?\s*(\d[\d,]{3,}|\d+\s*k)\s*(?:-|–|to)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]{3,}|\d+\s*k)/i)
+  const money = (s: string) => Number(s.replace(/[^\d]/g, '')) * (/k/i.test(s) ? 1000 : 1)
   const when = t.match(DATE)
   const date = !when ? null : /jan/i.test(when[2]) && when[1] === '23' ? 'jan' : /feb/i.test(when[2]) && Number(when[1]) === 5 ? 'feb' : null
   const wishes = (Object.keys(WISH_WORDS) as Wish[]).filter((w) => WISH_WORDS[w].test(t))
@@ -55,12 +67,13 @@ export function understand(text: string): Understood {
     size: size ? num(size[1]) : null, days: days ? num(days[1]) : null,
     destination: to ? to[1] : /aizawl/i.test(plans) ? 'Aizawl' : null, origin: from ? from[1] : /guwahati/i.test(t) ? 'Guwahati' : null,
     pace: /packed|as much as|cover everything|adventur/i.test(t) ? 'packed' : 'relaxed',
-    limit: limit ? Number(limit[1].replace(/,/g, '')) * (limit[2] ? 1000 : 1) : null,
+    from: span ? money(span[1]) : null,
+    limit: span ? money(span[2]) : limit ? Number(limit[1].replace(/,/g, '')) * (limit[2] ? 1000 : 1) : null,
     date, otherDate: when && !date ? when[0] : null,
   }
 }
 
-const PHRASE = /(\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrises?\b|\bsunsets?\b|\bstar\w*|\bwaterfalls?\b|\blocal places\b|\bveg(?:etarian)?\b|\bjain\b|\bhalal\b|\bnot long drives\b|\bbeen to [A-Z][a-z]+|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+const PHRASE = /(\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) (?:aizawl|nongjrong|haflong|guwahati)\b|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrises?\b|\bsunsets?\b|\bstar\w*|\bwaterfalls?\b|\blocal places\b|\bveg(?:etarian)?\b|\bjain\b|\bhalal\b|\bnot long drives\b|\bbeen to [A-Z][a-z]+|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?)\s*\d[\d,]*k?\s*(?:to|-|–)\s*₹?\s*\d[\d,]*k?|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
 
 /** Splits a message into plain text and the parts the agent picked up. */
 export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)
@@ -72,9 +85,14 @@ export function ask(t: Trip, raw: string): Answer {
   const q = raw.toLowerCase()
   const now = costs(t).each
   const place = (Object.keys(PLACES) as PlaceId[]).find((p) => q.includes(p) || q.includes(PLACES[p].name.toLowerCase().split(' ')[0]) || (p === 'stars' && /star/.test(q)) || (p === 'vantawng' && /fall/.test(q)))
+  const eat = (Object.keys(EATS) as EatId[]).find((e) => q.replace(/\s/g, '').includes(EATS[e].name.toLowerCase().replace(' café', '').replace(/\s/g, '')))
   const person = active(t).find((m) => m.role !== 'coordinator' && q.includes(m.name.toLowerCase()))
 
   if (person && /(can't|cant|cannot|not coming|drop|left|leave|out|cancel)/.test(q)) return { text: `I'll work out what changes without ${person.name}.`, leave: person.id }
+
+  if (eat && /(remove|skip|drop|without|don't|dont|no )/.test(q)) return t.eats.includes(eat) ? { text: `Here's the plan without ${EATS[eat].name}.`, proposal: toggleEat(t, eat) } : { text: `${EATS[eat].name} isn't in the plan.` }
+  if (eat && /(add|include|eat|want|go to)/.test(q)) return t.eats.includes(eat) ? { text: `${EATS[eat].name} is already in the plan.` } : EATS[eat].near && !t.places.includes(EATS[eat].near) ? { text: `${EATS[eat].name} is at ${PLACES[EATS[eat].near].name}, which isn't in the plan.` } : { text: `Here's what adding ${EATS[eat].name} does.`, proposal: toggleEat(t, eat) }
+  if (eat) return { text: EATS[eat].why }
 
   const amount = q.match(/(\d[\d,]*)\s*(k)?/)
   if (amount && /(under|below|within|max|limit|budget|less than|₹|rs)/.test(q)) {
@@ -93,8 +111,8 @@ export function ask(t: Trip, raw: string): Answer {
   if (place && /(add|include|visit|want|go to)/.test(q)) return t.places.includes(place) ? { text: `${PLACES[place].name} is already in the plan.` } : { text: `Here's what adding ${PLACES[place].name} does.`, proposal: togglePlace(t, place) }
   if (place) return { text: `${PLACES[place].why}${PLACES[place].watch ? ` ${PLACES[place].watch}.` : ''}` }
   if (/sleeper/.test(q)) return t.train === 'sleeper' ? { text: 'You are already in Sleeper.' } : { text: "Here's the plan in Sleeper class.", proposal: swapTrain(t, 'sleeper') }
-  if (/fly|flight|plane/.test(q)) return t.train === 'flight' ? { text: 'You are already flying.' } : { text: 'Flying is faster but costs a lot more, and you get less time there.', proposal: swapTrain(t, 'flight') }
-  if (/train/.test(q) && t.train === 'flight') return { text: "Here's the plan by night train.", proposal: swapTrain(t, 'ac3') }
+  if (/fly|flight|plane/.test(q)) return isAir(t.train) ? { text: 'You are already flying.' } : { text: 'Flying is faster but costs a lot more, and you get less time there.', proposal: swapTrain(t, 'alliance') }
+  if (/train/.test(q) && isAir(t.train)) return { text: "Here's the plan by night train.", proposal: swapTrain(t, 'ac3') }
   if (/hotel|stay|homestay|room/.test(q) && /check|confirm|call|ask|sure|really/.test(q)) return { text: `I asked ${stayAnswers(t, t.stay).length} things. ${stayAnswers(t, t.stay).map((x) => `${x.q} ${x.a}.`).slice(0, 2).join(' ')} Tap the stay's status to see the rest.` }
   if (/hotel|stay|homestay|room/.test(q)) return { text: "Here's the other stay I'd consider.", proposal: swapStay(t, t.stay === 'hillcrest' ? 'tlangview' : 'hillcrest') }
   if (/relax|slow|less driv|less travel/.test(q)) {

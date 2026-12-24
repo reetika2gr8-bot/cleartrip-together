@@ -1,15 +1,17 @@
 # Cleartrip Together
 
-A design concept for the Razorpay Design Builder assignment: Clara, an AI travel agent, inside the Cleartrip mobile app. **It is not made by or connected to Cleartrip.** Prices, availability, hotel confirmations and friends' yeses are sample data.
+A design concept for the Razorpay Design Builder assignment: Clara, an AI travel agent, inside the Cleartrip mobile app. **It is not made by or connected to Cleartrip.** Prices, availability, hotels, hotel confirmations and friends' replies are sample data. The places and restaurants are real, but nobody has checked them for this trip.
 
 ## Try it
 
 You are Aarav, who plans the trip. A friend's phone appears next to yours once you share it. On a phone, switch between them at the top.
 
-1. Aarav: **Plan a trip with Clara**, read the introduction, then tap in the details or use the example. **Share with friends** any time.
-2. The trip is to Aizawl. Compare flights and trains, places, and two plans. Clara then asks the stay its questions. Zoya's phone follows along, with nothing to fill in, and Zoya can ask to help plan.
-3. Swap, lock or remove anything, or type a request such as "make it cheaper".
-4. **Review and book.** Kabir drops out, and later the stay sells out during booking.
+1. Aarav: **Plan a trip with Clara**, then **Plan your trip with Clara**. Tap in the details, type them, say them, or use the example. The budget is a range that moves in steps of ₹5,000.
+2. Watch Clara think, then choose **places and restaurants**. Each has a reason, and most link to a traveller who wrote about it. Add or remove any, and see how much fits in three days.
+3. Look at the **itinerary**, then ask friends to review it. They can say it looks good or suggest a change, and Aarav decides.
+4. Do the same for the **flight or train**, and then the **hotel**.
+5. Swap, lock or remove anything in the full plan, or type a request such as "make it cheaper".
+6. **Review and book.** Kabir drops out, and later the stay sells out during booking.
 
 **Start again** resets the demo. On a computer, **Demo options** can make the next search fail, which shows the error state.
 
@@ -19,7 +21,8 @@ You are Aarav, who plans the trip. A friend's phone appears next to yours once y
 - `src/engine/intent.ts`: reads typed requests with rules. There is no language model.
 - `src/engine/data.ts`: the sample dataset, with sources for the facts that have one.
 - `src/store.ts`: one shared trip, saved in the browser and synced between tabs of the same browser. There is no server, so it does not sync between devices.
-- `src/coordinator.tsx`, `src/decide.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
+- `src/coordinator.tsx`, `src/places.tsx`, `src/decide.tsx`, `src/review.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
+- `src/voice.tsx`: speech, using the browser's own recognition where there is one, or a labelled sample.
 
 Photos: replace `src/photos/<name>.jpg` (for example `reiek.jpg`) with your own, then change its credit in `CREDITS` in `src/engine/data.ts`. Pictures marked "AI image" were made with Figma AI. The temple photo is by Amishjnu (CC0, Wikimedia Commons).
 

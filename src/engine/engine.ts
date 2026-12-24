@@ -1,5 +1,5 @@
-import { CARS, DATES, DAYS, DESTS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS } from './data'
-import type { CarId, CostLine, DestId, DiffRow, Member, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
+import { CARS, DATES, DAYS, DESTS, EATS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS } from './data'
+import type { CarId, CostLine, DestId, DiffRow, EatId, Member, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
 
 export const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
 
@@ -14,14 +14,16 @@ export function makeMembers(n: number): Member[] {
 
 export function newTrip(size = 6): Trip {
   return {
-    version: 1, stage: 'home', chatStep: 'empty', prompt: '', wants: { where: [], sure: [] }, budget: null, wishes: [], food: [], been: [], shared: false, destination: null, pace: 'relaxed', date: null,
+    version: 1, stage: 'home', chatStep: 'empty', prompt: '', wants: { where: [], sure: [] }, budget: null, budgetFrom: 5000, wishes: [], food: [], been: [], shared: false, destination: null, pace: 'relaxed', date: null,
     members: makeMembers(size),
-    shortlist: ['sunrise', 'reiek', 'durtlang', 'stars', 'temple', 'hmuifang', 'vantawng'],
-    places: [], planName: '', stay: 'hillcrest', rooms: fitRooms('hillcrest', size)!, car: fitCar(size),
+    places: ['sunrise', 'reiek', 'durtlang', 'stars', 'temple'], eats: ['mizodiner', 'gunners', 'onlyplace'], rides: ['ac3', 'alliance'], stays: ['hillcrest', 'tlangview'], reviews: {}, thought: {},
+    planName: '', stay: 'hillcrest', rooms: fitRooms('hillcrest', size)!, car: fitCar(size),
     train: 'ac3', buffer: 1000, locks: [], soldOut: [], stayOk: [], dropoutDone: false,
     booking: { train: 'none', stay: 'none' }, askedToConfirm: false, rechecking: false, feed: [],
   }
 }
+
+export const isAir = (id: TrainId) => id === 'flight' || id === 'alliance'
 
 /** Cheapest mix of rooms that sleeps everyone, or null if the property is too small. */
 export function fitRooms(stay: StayId, n: number) {
@@ -53,6 +55,7 @@ export function costs(t: Trip): { lines: CostLine[]; total: number; each: number
     { key: 'stay', label: 'Stay, 2 nights', detail: roomText(t.rooms), total: (t.rooms.doubles * s.double + t.rooms.triples * s.triple) * NIGHTS, shared: true, bookable: s.bookable },
     { key: 'car', label: 'Car and driver, 3 days', detail: CARS[t.car].name, total: CARS[t.car].perDay * DAYS + carExtra, shared: true, bookable: false },
     { key: 'meals', label: 'Meals', detail: `${rupees(MEALS_PER_DAY)} a day each`, total: MEALS_PER_DAY * DAYS * n, shared: false, bookable: false },
+    ...(t.eats.length ? [{ key: 'eats', label: 'Restaurants you picked', detail: andList(t.eats.map((e) => EATS[e].name)), total: t.eats.reduce((a, e) => a + EATS[e].cost, 0) * n, shared: false, bookable: false }] : []),
     { key: 'entry', label: 'Permit and entry fees', detail: `${rupees(PERMIT + entry)} each`, total: (PERMIT + entry) * n, shared: false, bookable: false },
     { key: 'buffer', label: 'Buffer for surprises', detail: `${rupees(t.buffer)} each, unspent money stays yours`, total: t.buffer * n, shared: false, bookable: false },
   ]
@@ -79,24 +82,59 @@ export function readyToBook(t: Trip): string | null {
   return null
 }
 
-export function planFor(t: Trip, name: 'Scenic Escape' | 'Explore More'): Trip {
-  const places = t.shortlist.filter((p) => name === 'Explore More' || PLACES[p].side !== 'south')
-  // The group size may have changed since the trip was created, so size rooms and car here.
-  return { ...t, places, planName: name, ...refit(t) }
+/** Sizes rooms and car, because the group size may have changed since the trip was created. */
+export const planFor = (t: Trip): Trip => ({ ...t, planName: 'Aizawl plan', ...refit(t) })
+
+/** What Clara starts from. A waterfall takes the whole of day two, so it replaces Reiek there. */
+export function suggest(t: Trip): { places: PlaceId[]; eats: EatId[] } {
+  const falls = t.wishes.includes('falls') && !t.wishes.includes('trek')
+  return falls ? { places: ['sunrise', 'durtlang', 'stars', 'temple', 'vantawng'], eats: ['mizodiner', 'onlyplace', 'cafe1964'] }
+    : { places: ['sunrise', 'reiek', 'durtlang', 'stars', 'temple'], eats: ['mizodiner', 'gunners', 'onlyplace'] }
 }
+
+/** Adds or removes a place or restaurant. Food at a place goes when the place does. */
+export function toggle(t: Trip, id: PlaceId | EatId): Trip {
+  if (id in EATS) { const e = id as EatId; return { ...t, eats: (Object.keys(EATS) as EatId[]).filter((x) => (x === e ? !t.eats.includes(e) : t.eats.includes(x))) } }
+  const p = id as PlaceId, off = t.places.includes(p)
+  return { ...t, places: (Object.keys(PLACES) as PlaceId[]).filter((x) => (x === p ? !off : t.places.includes(x))), eats: off ? t.eats.filter((e) => EATS[e].near !== p) : t.eats }
+}
+export const nameOf = (id: PlaceId | EatId) => (id in EATS ? EATS[id as EatId] : PLACES[id as PlaceId]).name
 
 // ---------- Itinerary ----------
 
-export interface Slot { time: string; text: string; place?: PlaceId; note?: string }
+export interface Slot { time: string; text: string; place?: PlaceId; eat?: EatId; note?: string }
+interface Day { day: string; title: string; main?: boolean; slots: Slot[] }
 
-export function itinerary(t: Trip): { day: string; title: string; main?: boolean; slots: Slot[] }[] {
+/** Which day each restaurant falls on, 1 to 3, and when. Sunday only suits the café that opens. */
+function mealTime(t: Trip, e: EatId): [day: number, time: string] {
+  const feb = (t.date ?? 'feb') === 'feb', fly = isAir(t.train), south = t.places.some((p) => PLACES[p].side === 'south')
+  switch (e) {
+    case 'mizodiner': return [1, '6:30 pm']
+    case 'gunners': return south ? [3, fly ? '9:45 am' : '11:00 am'] : [2, '12:45 pm']
+    case 'onlyplace': return feb ? [3, fly ? '9:30 am' : '12:30 pm'] : [2, south ? '7:30 pm' : '5:30 pm']
+    case 'cafe1964': return !fly ? [1, '3:45 pm'] : !feb ? [1, '8:30 pm'] : [2, south ? '8:30 pm' : '5:30 pm']
+    case 'redpepper': return feb ? [2, '7:30 pm'] : fly ? [1, '8:45 pm'] : [3, '12:30 pm']
+  }
+}
+const minutes = (time: string) => { const [, h, m, half] = time.match(/(\d+):(\d+) (am|pm)/)!; return (Number(h) % 12 + (half === 'pm' ? 12 : 0)) * 60 + Number(m) }
+
+export function itinerary(t: Trip): Day[] {
+  const days = stops(t), names = DATES[t.date ?? 'feb'].days
+  for (const e of t.eats) {
+    const [n, time] = mealTime(t, e), day = days.find((d) => d.day === names[n])!
+    day.slots = [...day.slots, { time, text: EATS[e].name, eat: e, note: EATS[e].what }].sort((a, b) => minutes(a.time) - minutes(b.time))
+  }
+  return days
+}
+
+function stops(t: Trip): Day[] {
   const has = (p: PlaceId) => t.places.includes(p)
   const d = DATES[t.date ?? 'feb'].days
   const south = has('hmuifang') || has('vantawng')
   const sundayIsLast = (t.date ?? 'feb') === 'feb'
   const at = (p: PlaceId, time: string, note?: string): Slot[] => (has(p) ? [{ time, text: PLACES[p].name, place: p, note }] : [])
   const reiek = (time: string, note = 'One hour each way from Aizawl') => at('reiek', time, note)
-  const fly = t.train === 'flight'
+  const fly = isAir(t.train)
   const mid: Slot[] = [
     ...at('sunrise', '5:30 am'),
     ...(south ? [...at('hmuifang', '8:00 am', 'On the way south'), ...at('vantawng', '12:00 pm', 'Long drive back after this')] : reiek('9:30 am')),
@@ -110,7 +148,7 @@ export function itinerary(t: Trip): { day: string; title: string; main?: boolean
     return [
       {
         day: d[1], title: 'Fly in', slots: [
-          { time: '12:20 pm', text: 'Flight from Guwahati', note: 'IndiGo, direct' }, { time: '1:30 pm', text: 'Land at Lengpui', note: 'Get Inner Line Permits at the airport. Carry ID' },
+          { time: TRAINS[t.train].times.split(' to ')[0], text: 'Flight from Guwahati', note: `${TRAINS[t.train].name}, direct` }, { time: TRAINS[t.train].times.split(' to ')[1], text: 'Land at Lengpui', note: 'Get Inner Line Permits at the airport. Carry ID' },
           { time: '3:30 pm', text: 'Check in' }, ...at('durtlang', '4:30 pm', 'In time for sunset'), ...at('stars', '7:30 pm'),
         ],
       },
@@ -165,7 +203,7 @@ export const lostWishes = (a: Trip, b: Trip) => wishRows(b).filter((r) => !r.met
 export function destFit(t: Trip, id: DestId) {
   const d = DESTS[id], been = t.been.includes(id)
   const rows = t.wishes.map((wish) => ({ wish, met: d.offers.includes(wish) }))
-  const each = d.each ?? costs(planFor(t, 'Scenic Escape')).each
+  const each = d.each ?? costs(planFor({ ...t, ...suggest(t) })).each
   return { been, rows, each, over: Math.max(0, each - (t.budget ?? Infinity)), score: rows.filter((r) => r.met).length - (been ? 2 : 0) }
 }
 
@@ -187,10 +225,10 @@ export function stayAnswers(t: Trip, id: StayId): { q: string; a: string; reply:
   const night = rupees(rooms.doubles * s.double + rooms.triples * s.triple)
   const food = t.food.length ? `${andList(t.food)} dinner?` : 'Dinner at the stay?'
   if (id === 'lodge') return [{ q: `Rooms for ${n} on ${nights}?`, a: 'Called twice, nobody picked up', reply: 'none' }, { q: 'Can it be booked here?', a: 'No, only at the lodge itself', reply: 'none' }]
-  if (id === 'tlangview') return [
+  if (id === 'tlangview' || id === 'skyline') return [
     { q: `Rooms for ${n} on ${nights}?`, a: ok ? `Yes, ${roomText(rooms)}` : 'Shown as free, no reply yet', reply: ok ? 'yes' : 'part' },
     { q: 'Is the price right?', a: `${night} a night for all of you${ok ? '' : ', from the listing'}`, reply: ok ? 'yes' : 'part' },
-    { q: food, a: 'Has a restaurant. The menu is not confirmed', reply: 'part' },
+    { q: food, a: id === 'skyline' ? 'No restaurant, but room service from outside' : 'Has a restaurant. The menu is not confirmed', reply: 'part' },
     { q: 'Hot water before sunrise?', a: 'No answer yet', reply: 'none' },
   ]
   return [
@@ -205,7 +243,7 @@ export function stayAnswers(t: Trip, id: StayId): { q: string; a: string; reply:
 
 // ---------- Changes ----------
 
-const placeNames = (ps: PlaceId[]) => ps.map((p) => PLACES[p].name).join(', ')
+const placeNames = (ps: (PlaceId | EatId)[]) => ps.map(nameOf).join(', ')
 
 export function diff(a: Trip, b: Trip): { changed: DiffRow[]; unchanged: string[] } {
   const changed: DiffRow[] = []
@@ -216,13 +254,14 @@ export function diff(a: Trip, b: Trip): { changed: DiffRow[]; unchanged: string[
   row('stay', 'Stay', STAYS[a.stay].name, STAYS[b.stay].name, STAYS[b.stay].name)
   row('stay', 'Rooms', roomText(a.rooms), roomText(b.rooms), `Rooms: ${roomText(b.rooms)}`)
   row('car', 'Car', CARS[a.car].name, CARS[b.car].name, CARS[b.car].name)
-  row('train', 'Travel', TRAINS[a.train].name, TRAINS[b.train].name, b.train === 'flight' ? 'Both flights' : 'Both night trains')
+  row('train', 'Travel', TRAINS[a.train].name, TRAINS[b.train].name, isAir(b.train) ? 'Both flights' : 'Both night trains')
   row('buffer', 'Buffer', `${rupees(a.buffer)} each`, `${rupees(b.buffer)} each`, `${rupees(b.buffer)} buffer each`)
-  const gone = a.places.filter((p) => !b.places.includes(p))
-  const added = b.places.filter((p) => !a.places.includes(p))
+  const all = (t: Trip) => [...t.places, ...t.eats]
+  const gone = all(a).filter((p) => !all(b).includes(p))
+  const added = all(b).filter((p) => !all(a).includes(p))
   if (gone.length) changed.push({ key: gone[0], label: 'Removed', before: placeNames(gone), after: 'Free time' })
   if (added.length) changed.push({ key: added[0], label: 'Added', before: 'Free time', after: placeNames(added) })
-  if (!gone.length && !added.length) unchanged.push(`All ${b.places.length} places`)
+  if (!gone.length && !added.length) unchanged.push(`All ${b.places.length} places${b.eats.length ? ` and ${b.eats.length} food stops` : ''}`)
   return { changed, unchanged }
 }
 
@@ -256,9 +295,11 @@ export function findOptions(t: Trip, target = t.budget ?? Infinity): { within: P
     if (!base) continue
     for (const train of trains)
       for (const drop of drops)
-        for (const buffer of t.buffer > 500 ? [t.buffer, 500] : [t.buffer]) {
-          const patch = { ...base, train, buffer, places: t.places.filter((x) => !drop.includes(x)) }
-          const pain = (stay !== t.stay ? 4 : 0) + (train !== t.train ? (t.train === 'flight' && train === 'sleeper' ? 7 : 6) : 0) + drop.length * 5 + (buffer !== t.buffer ? 8 : 0)
+        // At most one restaurant goes, and never one that depends on a place still being there.
+        for (const skip of [null, ...t.eats]) for (const buffer of t.buffer > 500 ? [t.buffer, 500] : [t.buffer]) {
+          const places = t.places.filter((x) => !drop.includes(x))
+          const patch = { ...base, train, buffer, places, eats: t.eats.filter((e) => e !== skip && (!EATS[e].near || places.includes(EATS[e].near))) }
+          const pain = (stay !== t.stay ? 4 : 0) + (train !== t.train ? (train === 'sleeper' ? 7 : 6) : 0) + drop.length * 5 + (skip ? 3 : 0) + (buffer !== t.buffer ? 8 : 0)
           found.push({ pain, p: propose(t, patch, '', '', '') })
         }
   }
@@ -279,8 +320,10 @@ export function merge(now: Trip, p: Proposal): Trip {
   const removed = p.base.places.filter((x) => !p.next.places.includes(x))
   const added = p.next.places.filter((x) => !p.base.places.includes(x))
   const places = (Object.keys(PLACES) as PlaceId[]).filter((x) => (now.places.includes(x) && !removed.includes(x)) || added.includes(x))
+  const goneEats = p.base.eats.filter((x) => !p.next.eats.includes(x)), newEats = p.next.eats.filter((x) => !p.base.eats.includes(x))
+  const eats = (Object.keys(EATS) as EatId[]).filter((x) => (now.eats.includes(x) && !goneEats.includes(x)) || newEats.includes(x))
   const left = new Set(active(p.base).filter((m) => p.next.members.find((n) => n.id === m.id)?.status === 'left').map((m) => m.id))
-  return { ...now, ...patch, places, members: now.members.map((m) => (left.has(m.id) ? { ...m, status: 'left' as const } : m)) }
+  return { ...now, ...patch, places, eats, members: now.members.map((m) => (left.has(m.id) ? { ...m, status: 'left' as const } : m)) }
 }
 
 export const without = (t: Trip, id: string): Trip => ({ ...t, members: t.members.map((m) => (m.id === id ? { ...m, status: 'left' as const } : m)) })
@@ -292,17 +335,21 @@ export function swapStay(t: Trip, stay: StayId): Proposal {
 }
 
 export function swapTrain(t: Trip, train: TrainId): Proposal {
-  const fly = train === 'flight'
-  const p = propose(t, { train }, fly ? 'Fly instead' : `Travel in ${TRAINS[train].name}`, `${TRAINS[train].note}.`, fly ? 'changed the train to a flight' : `changed the travel to ${TRAINS[train].name}`)
+  const fly = isAir(train)
+  const p = propose(t, { train }, fly ? `Fly with ${TRAINS[train].name}` : `Travel in ${TRAINS[train].name}`, `${TRAINS[train].note}.`, fly ? 'changed the train to a flight' : `changed the travel to ${TRAINS[train].name}`)
   if (t.locks.includes('train')) p.blockedByLock = 'the travel'
   return p
 }
 
 export function togglePlace(t: Trip, id: PlaceId): Proposal {
   const on = t.places.includes(id)
-  const order = Object.keys(PLACES) as PlaceId[]
-  const places = on ? t.places.filter((p) => p !== id) : order.filter((p) => t.places.includes(p) || p === id)
-  const p = propose(t, { places }, `${on ? 'Remove' : 'Add'} ${PLACES[id].name}`, on ? 'The time becomes free. Nothing else moves unless it has to.' : [PLACES[id].why, PLACES[id].watch && `${PLACES[id].watch}.`].filter(Boolean).join(' '), `${on ? 'removed' : 'added'} ${PLACES[id].name}`)
+  const { places, eats } = toggle(t, id)
+  const p = propose(t, { places, eats }, `${on ? 'Remove' : 'Add'} ${PLACES[id].name}`, on ? 'The time becomes free. Nothing else moves unless it has to.' : [PLACES[id].why, PLACES[id].watch && `${PLACES[id].watch}.`].filter(Boolean).join(' '), `${on ? 'removed' : 'added'} ${PLACES[id].name}`)
   if (on && t.locks.includes(id)) p.blockedByLock = PLACES[id].name
   return p
+}
+
+export function toggleEat(t: Trip, id: EatId): Proposal {
+  const on = t.eats.includes(id), e = EATS[id]
+  return propose(t, { eats: toggle(t, id).eats }, `${on ? 'Remove' : 'Add'} ${e.name}`, on ? 'You can eat anywhere that day instead.' : [e.why, e.watch && `${e.watch}.`].filter(Boolean).join(' '), `${on ? 'removed' : 'added'} ${e.name}`)
 }

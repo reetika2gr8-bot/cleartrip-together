@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowUp, BedDouble, Car, Check, ChevronRight, CircleAlert, Share2, LoaderCircle, Lock, LockOpen, Phone, Plane, TrainFront, X } from 'lucide-react'
-import { CARS, DATES, DESTS, PLACES, STAYS, TRAINS, WISHES } from './engine/data'
-import { active, andList, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, lostWishes, roomText, rupees, stayStatus, swapStay, swapTrain, togglePlace, wishMet } from './engine/engine'
+import { CARS, DATES, DESTS, EATS, PLACES, STAYS, TRAINS, WISHES } from './engine/data'
+import { active, andList, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, lostWishes, roomText, rupees, stayStatus, swapStay, isAir, nameOf, swapTrain, toggleEat, togglePlace, wishMet } from './engine/engine'
 import { StayAnswers } from './decide'
 import { AgentMark, AgentStrip, Worked, planSteps, useSteps } from './agent'
 import { ask, type Answer } from './engine/intent'
-import type { Member, Piece, PlaceId, Proposal, StayId, TrainId, Trip } from './engine/types'
+import type { EatId, Member, Piece, PlaceId, Proposal, StayId, TrainId, Trip } from './engine/types'
 import { commit, getTrip, log, patchMember, setTrip, useTrip } from './store'
 import { Avatar, Delta, FeedWho, MapSketch, Money, Photo, Sheet, Thumb, photoOf } from './ui'
 
@@ -76,7 +76,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
       <header className="plan-head">
         <div className="bar">
           {onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}
-          <div className="grow"><h1>{DESTS[t.destination ?? 'aizawl'].name}</h1><p>{DATES[t.date ?? 'feb'].short} · {active(t).length} friends{onShare ? '' : ` · ${t.planName}`}</p></div>
+          <div className="grow"><h1>{DESTS[t.destination ?? 'aizawl'].name}</h1><p>{DATES[t.date ?? 'feb'].short} · {active(t).length} friends</p></div>
           {viewer.role !== 'coordinator' && <span className="kicker live"><i /> Live</span>}
           {onShare && t.stage !== 'booked' && <button className="share-btn" onClick={onShare}><Share2 size={16} /> Share</button>}
         </div>
@@ -100,7 +100,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
         {tab === 'plan' && <>
           <Worked steps={planSteps(t)} title="What I checked for this plan" unsure="I couldn't check weather or road conditions." />
           <section className="pieces">
-            <div className={'piece ' + (fresh.has('train') ? 'fresh' : '')}>{t.train === 'flight' ? <Plane size={22} /> : <TrainFront size={22} />}<div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{TRAINS[t.train].name} · {TRAINS[t.train].times}{t.booking.train === 'held' ? ' · Seats held' : ''}</p></div>
+            <div className={'piece ' + (fresh.has('train') ? 'fresh' : '')}>{isAir(t.train) ? <Plane size={22} /> : <TrainFront size={22} />}<div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{TRAINS[t.train].name} · {TRAINS[t.train].times}{t.booking.train === 'held' ? ' · Seats held' : ''}</p></div>
               <LockBtn p="train" name="travel" />{canEdit && t.booking.train !== 'held' && <button className="link" onClick={() => setSheet('train')}>Swap</button>}</div>
             <div className={'piece ' + (fresh.has('stay') ? 'fresh' : '')}>{photoOf(t.stay) ? <Thumb name={t.stay} /> : <BedDouble size={22} />}<div className="grow"><b>{STAYS[t.stay].name}</b><p>{STAYS[t.stay].area} · {roomText(t.rooms)}</p><button className="asked-link" onClick={() => setSheet('asked')}><StayCheck t={t} id={t.stay} rechecking={t.rechecking} /><ChevronRight size={14} /></button></div>
               <LockBtn p="stay" name="stay" />{canEdit && <button className="link" onClick={() => setSheet('stay')}>Swap</button>}</div>
@@ -110,13 +110,15 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
           {itinerary(t).map((d) => { const pic = DAY_PIC.find((p) => d.slots.some((s) => s.place === p)); return (
             <section className="day" key={d.day}>{pic && <Photo name={pic} kind={PLACES[pic].kind} />}<h2>{d.title}<span>{d.day}</span></h2>
               <ol>{d.slots.map((s) => (
-                <li key={s.time + s.text} className={s.place && fresh.has(s.place) ? 'fresh' : ''}>
+                <li key={s.time + s.text} className={[s.place, s.eat].some((x) => x && fresh.has(x)) ? 'fresh' : ''}>
                   <time>{s.time}</time><div className="grow"><b>{s.text}</b>{s.note && <p>{s.note}</p>}</div>
                   {s.place && <LockBtn p={s.place} name={s.text} />}
                   {s.place && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(togglePlace(t, s.place as PlaceId))}><X size={16} /></button>}
+                  {s.eat && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(toggleEat(t, s.eat as EatId))}><X size={16} /></button>}
                 </li>))}</ol>
-              {d.main && canEdit && (['reiek', 'hmuifang', 'vantawng'] as PlaceId[]).some((p) => !t.places.includes(p)) && <div className="chips">
-                {(Object.keys(PLACES) as PlaceId[]).filter((p) => !t.places.includes(p)).map((p) => <button key={p} className="chip" onClick={() => setProposal(togglePlace(t, p))}>Add {PLACES[p].name}</button>)}</div>}
+              {d.main && canEdit && <div className="chips">
+                {(Object.keys(PLACES) as PlaceId[]).filter((p) => !t.places.includes(p)).map((p) => <button key={p} className="chip" onClick={() => setProposal(togglePlace(t, p))}>Add {PLACES[p].name}</button>)}
+                {(Object.keys(EATS) as EatId[]).filter((e) => !t.eats.includes(e) && (!EATS[e].near || t.places.includes(EATS[e].near))).map((e) => <button key={e} className="chip" onClick={() => setProposal(toggleEat(t, e))}>Add {nameOf(e)}</button>)}</div>}
             </section>
           ) })}
         </>}
@@ -163,7 +165,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
       {sheet === 'train' && <Sheet title="Change how you travel" onClose={() => setSheet(null)}>
         <div className="stack">{(Object.keys(TRAINS) as TrainId[]).map((s) => {
           const p = swapTrain(t, s), now = s === t.train
-          return <button key={s} className="option" disabled={now} onClick={() => { setSheet(null); setProposal(p) }}><div className="grow"><b>{s === 'flight' ? 'Direct flight' : `Night train, ${TRAINS[s].name}`}</b><p>{TRAINS[s].note}</p></div><div className="right">{now ? 'Your pick' : <><Delta value={p.after - p.before} /><ChevronRight size={18} /></>}</div></button>
+          return <button key={s} className="option" disabled={now} onClick={() => { setSheet(null); setProposal(p) }}><div className="grow"><b>{TRAINS[s].trip}, {TRAINS[s].name}</b><p>{TRAINS[s].note}</p></div><div className="right">{now ? 'Your pick' : <><Delta value={p.after - p.before} /><ChevronRight size={18} /></>}</div></button>
         })}</div></Sheet>}
 
       {sheet === 'asked' && <Sheet title={`What I asked ${STAYS[t.stay].name}`} onClose={() => setSheet(null)}><StayAnswers t={t} id={t.stay} /><p className="hint">Simulated answers. No hotel was contacted.</p></Sheet>}

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { STAYS } from './engine/data'
-import { active, costs, merge, newTrip, stayStatus } from './engine/engine'
-import type { Member, Proposal, Trip } from './engine/types'
+import { PLACES, STAYS, TRAINS } from './engine/data'
+import { active, costs, fitRooms, merge, nameOf, newTrip, stayStatus, toggle } from './engine/engine'
+import type { EatId, Idea, Member, PlaceId, Proposal, StayId, Topic, TrainId, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
-const KEY = 'group-trip-v5'
+const KEY = 'group-trip-v6'
 
 function load(): Trip {
   try {
@@ -90,6 +90,63 @@ function simulateConfirmations() {
     .forEach((m, i) => later(800 + i * 700 + (m.id === 'zoya' ? 2200 : 0), () => { if (trip.version === v) confirmPlan(m.id) }))
 }
 
+// ---------- Friends' reviews ----------
+
+/** Sends one part of the plan to the group. Going back without changing anything keeps their replies. */
+export function askFriends(topic: Topic) {
+  const again = trip.reviews[topic] !== undefined
+  setTrip((t) => ({ ...(again ? t : log({ ...t, shared: true, reviews: { ...t.reviews, [topic]: { ok: [], ideas: [] } } }, 'Aarav', `asked everyone to check the ${topicName(t, topic)}`)), stage: `ask-${topic}` }))
+  if (!again) simulateReview(topic)
+}
+export const topicName = (t: Trip, topic: Topic) => (topic === 'places' ? 'itinerary' : topic === 'stay' ? 'hotel' : TRAINS[t.train].trip.toLowerCase())
+
+const editReview = (t: Trip, topic: Topic, fn: (r: { ok: string[]; ideas: Idea[] }) => { ok: string[]; ideas: Idea[] }): Trip =>
+  ({ ...t, reviews: { ...t.reviews, [topic]: fn(t.reviews[topic] ?? { ok: [], ideas: [] }) } })
+const heard = (t: Trip, topic: Topic, id: string) => { const r = t.reviews[topic], m = t.members.find((x) => x.id === id); return !r || r.ok.includes(id) || r.ideas.some((i) => i.who === m?.name) }
+
+export const looksGood = (topic: Topic, id: string) => setTrip((t) => {
+  const m = t.members.find((x) => x.id === id)
+  if (!m || t.reviews[topic]?.ok.includes(id)) return t
+  return log(editReview(t, topic, (r) => ({ ...r, ok: [...r.ok, id] })), m.name, `is happy with the ${topicName(t, topic)}`)
+})
+
+export const suggestIdea = (topic: Topic, idea: Pick<Idea, 'who' | 'kind' | 'item' | 'note'>) => setTrip((t) =>
+  t.reviews[topic]?.ideas.some((i) => i.item === idea.item && i.state === 'open') ? t
+    : log(editReview(t, topic, (r) => ({ ...r, ideas: [...r.ideas, { ...idea, id: r.ideas.length + 1, state: 'open' }] })), idea.who, `suggested ${ideaName(idea)}`))
+
+export const ideaName = (i: Pick<Idea, 'kind' | 'item'>) => i.kind === 'ride' ? `${TRAINS[i.item as TrainId].trip.toLowerCase()}, ${TRAINS[i.item as TrainId].name}` : i.kind === 'stay' ? STAYS[i.item as StayId].name : nameOf(i.item as PlaceId | EatId)
+
+/** The trip as it would be with a friend's idea in it. */
+export function withIdea(t: Trip, i: Pick<Idea, 'kind' | 'item'>): Trip {
+  if (i.kind === 'ride') { const train = i.item as TrainId; return { ...t, train, rides: [...new Set([...t.rides, train])] } }
+  if (i.kind === 'stay') { const stay = i.item as StayId; return { ...t, stay, stays: [...new Set([...t.stays, stay])], rooms: fitRooms(stay, active(t).length) ?? t.rooms } }
+  const id = i.item as PlaceId | EatId
+  return (id in PLACES ? t.places.includes(id as PlaceId) : t.eats.includes(id as EatId)) ? t : toggle(t, id)
+}
+
+export const answerIdea = (topic: Topic, id: number, yes: boolean) => setTrip((t) => {
+  const i = t.reviews[topic]?.ideas.find((x) => x.id === id)
+  if (!i) return t
+  const next = editReview(yes ? withIdea(t, i) : t, topic, (r) => ({ ...r, ideas: r.ideas.map((x) => (x.id === id ? { ...x, state: yes ? 'added' : 'declined' } : x)) }))
+  return log(next, 'Aarav', yes ? `said yes to ${i.who}'s idea, ${ideaName(i)}` : `kept the plan without ${ideaName(i)}`, yes ? [i.item] : [], yes ? costs(next).each - costs(t).each : undefined)
+})
+
+/** One friend has an idea, the others are happy. Zoya answers last, so there is time to answer on her phone. */
+function simulateReview(topic: Topic) {
+  const idea = ((): Pick<Idea, 'who' | 'kind' | 'item' | 'note'> | null => {
+    if (topic === 'places') return !trip.eats.includes('cafe1964') ? { who: 'Meera', kind: 'eat', item: 'cafe1964', note: 'Can we stop at 1964 Café? I want that city view with a coffee.' } : null
+    if (topic === 'travel') return trip.train !== 'sleeper' ? { who: 'Kabir', kind: 'ride', item: 'sleeper', note: 'Sleeper is a lot cheaper. Should we take that?' } : null
+    return trip.stay !== 'tlangview' ? { who: 'Meera', kind: 'stay', item: 'tlangview', note: 'Could we stay in town, closer to the cafés?' } : null
+  })()
+  const wait = active(trip).filter((m) => m.role !== 'coordinator' && !heard(trip, topic, m.id)).sort((a, b) => Number(a.id === 'zoya') - Number(b.id === 'zoya'))
+  wait.forEach((m, i) => later(1500 + i * 1300 + (m.id === 'zoya' ? 9000 : 0), () => {
+    if (heard(trip, topic, m.id)) return
+    if (idea?.who === m.name) suggestIdea(topic, idea)
+    else looksGood(topic, m.id)
+  }))
+}
+
 // Sample replies run on timers, so pick them up again after a reload.
 if (trip.askedToConfirm && trip.stage === 'review') simulateConfirmations()
 if (trip.rechecking) finishRoomCheck()
+if (trip.stage.startsWith('ask-')) simulateReview(trip.stage.slice(4) as Topic)

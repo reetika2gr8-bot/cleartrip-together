@@ -1,14 +1,15 @@
 import { Check, Lock } from 'lucide-react'
 import { AgentStrip } from './agent'
+import { FriendReview } from './review'
 import { DATES, DESTS } from './engine/data'
 import { active, costs } from './engine/engine'
-import type { DestId, Member } from './engine/types'
+import type { DestId, Member, Topic } from './engine/types'
 import { PlanScreen } from './plan'
 import { confirmPlan, log, patchMember, setTrip, useTrip } from './store'
 import { FeedWho, Money, Thumb } from './ui'
 
 const STAGE_TEXT: Record<string, string> = {
-  home: 'Aarav is getting started', chat: 'Aarav is telling Clara the details', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'Clara is checking the stay', places: 'Aarav is choosing places', compare: 'Aarav is comparing two plans',
+  home: 'Aarav is getting started', chat: 'Aarav is telling Clara the details', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'Aarav is choosing a hotel', places: 'Aarav is choosing places and food', route: 'Aarav is putting the days together',
 }
 
 const HelpButton = ({ me }: { me: Member }) => me.role !== 'viewer' ? null : me.asksToHelp
@@ -26,7 +27,8 @@ export function FriendApp({ id }: { id: string }) {
     return <div className="screen pad empty"><FriendEmpty /><h1>You've left this trip</h1><p>Aarav has been told. You can still ask to rejoin until it's booked.</p></div>
 
   const place = t.destination ?? (t.wants.where.length === 1 ? t.wants.where[0] : null)
-  if (['home', 'chat', 'where', 'travel', 'places', 'compare', 'stay'].includes(t.stage))
+  if (t.stage.startsWith('ask-')) return <FriendReview key={t.stage} me={me} topic={t.stage.slice(4) as Topic} />
+  if (['home', 'chat', 'where', 'travel', 'places', 'route', 'stay'].includes(t.stage))
     return (
       <div className="screen">
         <div className="scroll">
@@ -34,9 +36,8 @@ export function FriendApp({ id }: { id: string }) {
         <h1>{STAGE_TEXT[t.stage]}</h1>
         <p className="muted">{place ? DESTS[place].name : 'A trip'}, {DATES[t.date ?? 'feb'].label}, for {active(t).length} of you</p>
         <div className="friend-agent"><AgentStrip state={t.work?.state === 'needs' || !t.work ? 'done' : t.work.state} text={!t.work || t.work.state === 'needs' ? 'Waiting for Aarav to choose' : t.work.text} /></div>
-        <p>You don't have to do anything. The plan appears here as soon as there is one.</p>
+        <p>You don't have to do anything. You'll be asked to look before anything is settled.</p>
         {t.stage === 'where' && <div className="dest-tabs">{(Object.keys(DESTS) as DestId[]).map((d) => <div key={d}><Thumb name={d} /><b>{DESTS[d].name}</b></div>)}</div>}
-        {t.stage === 'compare' && <div className="card soft"><p>Two plans are being compared:</p><p><b>Scenic Escape</b> and <b>Explore More</b></p></div>}
         <h2>What's happened so far</h2>
         <ul className="feed">{t.feed.slice(0, 7).map((f) => <li key={f.id} className="feed-in row"><FeedWho who={f.who} text={f.text} /></li>)}</ul>
         </div>
