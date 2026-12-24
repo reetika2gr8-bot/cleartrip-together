@@ -77,6 +77,7 @@ export function Explore({ me, topic, onClose }: { me: Member; topic: Topic; onCl
         {named && !shown.length && <p className="muted">Nothing called “{named}” here.</p>}
         {named && !known ? <button className="own-add" onClick={() => setOpen(own())}><Plus size={20} /><span><b>{topic === 'places' ? 'Add' : 'Suggest'} “{named}”</b><small>{topic === 'places' ? "It's your trip too. Add anything you like" : 'Aarav will see your idea'}</small></span></button>
           : !named && <p className="hint center">Can't find something? Type its name to {topic === 'places' ? 'add' : 'suggest'} it yourself.</p>}
+        {topic === 'places' && shown.some((f) => f.group === 'Places') && <p className="hint center">Place pictures are AI images, except Solomon's Temple.</p>}
       </div>
       <div className="dock"><button className="btn" onClick={onClose}>Done</button></div>
       {open && <Detail f={open} t={t} topic={topic} planner={planner} sent={!!waiting(open)} onClose={() => setOpen(null)} onSend={send} />}
