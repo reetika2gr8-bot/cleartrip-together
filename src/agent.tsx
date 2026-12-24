@@ -68,10 +68,9 @@ export const Worked = ({ steps, title = 'How I worked this out', unsure }: { ste
     <Trail steps={steps} step={steps.length} />{unsure && <p className="unsure"><CircleAlert size={16} /> {unsure}</p>}</details>
 )
 
-/** The person's own words, with the parts the agent picked up underlined. */
+/** The person's own words, with the parts the agent picked up in bold. */
 export const ReadText = ({ text }: { text: string }) => {
-  let n = 0
-  return <>{phrases(text).map((p, i) => (p.hit ? <mark key={i} style={{ animationDelay: `${n++ * 110}ms` }}>{p.text}</mark> : p.text))}</>
+  return <>{phrases(text).map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : p.text))}</>
 }
 
 export function planSteps(t: Trip): Step[] {
