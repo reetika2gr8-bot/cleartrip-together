@@ -48,7 +48,7 @@ function App() {
     <div className={`stage front-${front}`} key={run} ref={fit}>
       <aside className="demo" aria-label="About this demo">
         <div className="intro">
-          <h1><span className="wide">You're Aarav, the planner</span><span className="narrow">{front === 'friend' ? `This is ${who}'s phone` : "You're Aarav, the planner"}</span></h1>
+          <h1><span className="on-wide">You're Aarav, the planner</span><span className="on-narrow">{front === 'friend' ? `This is ${who}'s phone` : "You're Aarav, the planner"}</span></h1>
           <p>{who} is one of your friends. What you plan shows up on both phones, and you can tap on either one.</p>
         </div>
         <div className="switch" role="group" aria-label="Whose phone"><button aria-pressed={front === 'aarav'} onClick={() => setFront('aarav')}>Aarav</button><button aria-pressed={front === 'friend'} onClick={() => setFront('friend')}>{who}</button></div>

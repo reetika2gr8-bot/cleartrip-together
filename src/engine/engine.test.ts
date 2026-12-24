@@ -221,3 +221,21 @@ describe('New Year weekend', () => {
     for (const x of ['Aizawl for New Year', 'Aizawl, 1-3 January', 'Aizawl on 1st Jan']) expect(understand(x).date).toBe('ny')
   })
 })
+
+describe('stops people add themselves', () => {
+  const add = (own: NonNullable<Trip['own']>, more: Partial<Trip> = {}) => ({ ...newTrip(), date: 'ny' as const, ...more, own })
+  const stop = (id: string, group: 'see' | 'eat', cost = 0) => ({ id, name: id, by: 'Zoya', group, cost })
+  it('puts each one in a free gap, by train and by air, also on the long day south', () => {
+    for (const train of ['ac3', 'alliance'] as const) for (const places of [newTrip().places, ['sunrise', 'hmuifang', 'vantawng', 'stars'] as Trip['places']]) {
+      const days = itinerary(add([stop('one', 'see'), stop('two', 'eat')], { train, places }))
+      const own = days.flatMap((d) => d.slots.filter((s) => s.own).map((s) => ({ s, d })))
+      expect(own).toHaveLength(2)
+      for (const { s, d } of own) expect(d.slots.filter((x) => x.time === s.time)).toHaveLength(1)
+    }
+  })
+  it('adds a known price to the trip and nothing for an unknown one', () => {
+    const base = costs(add([])).each
+    expect(costs(add([stop('loft', 'eat', 500)])).each).toBe(base + 500)
+    expect(costs(add([stop('My aunt’s house', 'see')])).each).toBe(base)
+  })
+})

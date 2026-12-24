@@ -41,6 +41,24 @@ export const EATS: Record<EatId, Eat> = {
   redpepper: { name: 'Red Pepper', what: 'Mizo and continental, dinner', cost: 450, why: 'A gentler start if Mizo food is new to you. It’s central too.', stories: [{ ...PRAKRITI, text: '“Mizo food with a more familiar taste.”' }, { ...ANTARA, text: 'The first restaurant they tried in Aizawl.' }] },
 }
 
+/** The rest of what there is to find, for people who want to explore. Real places, each with the page it came from. Food prices are samples. */
+export interface Extra { name: string; group: 'see' | 'eat'; what: string; why: string; watch?: string; cost: number; stories: Story[] }
+const DISTRICT = { who: 'Aizawl district', when: 'Official website', url: 'https://aizawl.nic.in/places-of-interest/', site: 'aizawl.nic.in' }
+export const EXTRAS: Record<string, Extra> = {
+  falkawn: { name: 'Falkawn village', group: 'see', what: 'Traditional village · 18 km south', why: 'Traditional Mizo houses you can walk through, with the chief’s house and the blacksmith’s.', cost: 20, stories: [{ ...DISTRICT, text: 'Lists it as a “typical Mizo village”, with a ₹20 entry fee.' }, { ...PRAKRITI, text: 'Calls it a must-do, and danced with local artists there.' }] },
+  skywalk: { name: 'Aizawl Skywalk', group: 'see', what: 'Viewpoint', why: 'A hilltop spot with a wide view over the city.', cost: 0, stories: [{ ...PRAKRITI, text: 'A restaurant turned attraction, with excellent views.' }] },
+  barabazar: { name: 'Bara Bazaar', group: 'see', what: 'Market in the city', why: 'The main market, good for a slow walk on the first day.', watch: 'Most shops close by 6 pm, and on Sunday', cost: 0, stories: [{ ...PRAKRITI, text: 'Suggests a stroll here on day one.' }] },
+  kvparadise: { name: 'KV Paradise', group: 'see', what: 'Landmark in Aizawl', why: 'A marble memorial, often seen on the same day as Solomon’s Temple.', cost: 0, stories: [{ ...PRAKRITI, text: 'Saw it on a full-day taxi tour of the city.' }] },
+  tamdil: { name: 'Tam Dil lake', group: 'see', what: 'Lake · about 110 km away', why: 'A quiet lake with hills on all sides.', watch: 'Takes most of a day, so something else has to go', cost: 0, stories: [{ ...PRAKRITI, text: 'Calls it serene, and worth it if you have extra time.' }, { ...DISTRICT, text: 'About 110 km from Aizawl, near Saitual.' }] },
+  loft: { name: 'The Loft', group: 'eat', what: 'Continental food and drinks', why: 'An easy choice when some of you want a break from local food.', cost: 500, stories: [{ ...PRAKRITI, text: 'Recommends it for continental food and drinks.' }] },
+  koris: { name: 'Kori’s', group: 'eat', what: 'Korean food', why: 'Korean food with a view over the valley. Two bloggers name it.', cost: 450, stories: [{ ...ANTARA, text: 'Had the pork dosirak, tofu katsu and seaweed soup.' }, { ...PRAKRITI, text: 'Picked it for Korean food.' }] },
+  beans14: { name: '14Beans café', group: 'eat', what: 'Coffee with a view', why: 'Known for its coffee and its view of the valley.', watch: 'Usually shuts at about 7 pm', cost: 200, stories: [{ ...ANTARA, text: 'Excellent coffee, but it shuts earlier than Google says.' }] },
+  secretplace: { name: 'The Secret Place Cafe', group: 'eat', what: 'Small café', why: 'A tiny place that is all about the coffee.', cost: 200, stories: [{ ...PRAKRITI, text: 'A hole-in-the-wall with great coffee.' }] },
+  dawhkante: { name: 'Dawhkân Tê', group: 'eat', what: 'Café with board games', why: 'Good for a group, with board games and an arcade machine.', watch: 'Hard to find, so ask on the way', cost: 200, stories: [{ ...ANTARA, text: 'Has board games and an arcade machine.' }] },
+  nameko: { name: 'Nameko', group: 'eat', what: 'Home-style food · Chanmari', why: 'Simple rice and pork, with a view of the valley.', cost: 300, stories: [{ ...ANTARA, text: 'Had home-style rice with pork.' }] },
+  chopstyx: { name: 'Chopstyx', group: 'eat', what: 'Chinese, Korean and Western', why: 'A long menu in a garden setting, so everyone finds something.', cost: 400, stories: [{ ...ANTARA, text: 'Tried the fish and chips, grilled chicken and caramel pudding.' }] },
+}
+
 /** What three days can hold without rushing. */
 export const FITS = { places: 5, eats: 4 }
 

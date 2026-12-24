@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { PLACES, STARTER, STAYS, TRAINS } from './engine/data'
+import { EXTRAS, PLACES, STARTER, STAYS, TRAINS } from './engine/data'
 import { active, costs, fitRooms, merge, nameOf, newTrip, planFor, stayStatus, suggest, toggle } from './engine/engine'
 import { understand } from './engine/intent'
 import type { EatId, Idea, Member, PlaceId, Proposal, StayId, Topic, TrainId, Trip } from './engine/types'
@@ -20,6 +20,8 @@ let trip = load()
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 const timers = new Set<number>()
+/** Friends whose phone somebody is using right now. Nobody answers for them. */
+export const exploring = new Set<string>()
 
 export function setTrip(fn: (t: Trip) => Trip) {
   trip = fn(trip)
@@ -41,6 +43,7 @@ export function later(ms: number, fn: () => void) {
 export function resetDemo() {
   timers.forEach((id) => clearTimeout(id))
   timers.clear()
+  exploring.clear()
   setTrip(() => newTrip())
 }
 
@@ -111,19 +114,31 @@ export const looksGood = (topic: Topic, id: string) => setTrip((t) => {
   return log(editReview(t, topic, (r) => ({ ...r, ok: [...r.ok, id] })), m.name, `is happy with the ${topicName(t, topic)}`)
 })
 
-export const suggestIdea = (topic: Topic, idea: Pick<Idea, 'who' | 'kind' | 'item' | 'note'>) => setTrip((t) =>
+export const suggestIdea = (topic: Topic, idea: Omit<Idea, 'id' | 'state'>) => setTrip((t) =>
   t.reviews[topic]?.ideas.some((i) => i.item === idea.item && i.state === 'open') ? t
     : log(editReview(t, topic, (r) => ({ ...r, ideas: [...r.ideas, { ...idea, id: r.ideas.length + 1, state: 'open' }] })), idea.who, `suggested ${ideaName(idea)}`))
 
-export const ideaName = (i: Pick<Idea, 'kind' | 'item'>) => i.kind === 'ride' ? `${TRAINS[i.item as TrainId].trip.toLowerCase()}, ${TRAINS[i.item as TrainId].name}` : i.kind === 'stay' ? STAYS[i.item as StayId].name : nameOf(i.item as PlaceId | EatId)
+const itemName = (i: Pick<Idea, 'kind' | 'item'>) => i.kind === 'own' ? EXTRAS[i.item]?.name ?? i.item : i.kind === 'ride' ? `${TRAINS[i.item as TrainId].trip.toLowerCase()}, ${TRAINS[i.item as TrainId].name}` : i.kind === 'stay' ? STAYS[i.item as StayId].name : nameOf(i.item as PlaceId | EatId)
 
+export const ideaName = (i: Pick<Idea, 'kind' | 'item' | 'drop'>) => (i.drop ? 'taking out ' : '') + itemName(i)
+
+type Change = Pick<Idea, 'who' | 'kind' | 'item' | 'group' | 'drop'>
 /** The trip as it would be with a friend's idea in it. */
-export function withIdea(t: Trip, i: Pick<Idea, 'kind' | 'item'>): Trip {
+export function withIdea(t: Trip, i: Change): Trip {
   if (i.kind === 'ride') { const train = i.item as TrainId; return { ...t, train, rides: [...new Set([...t.rides, train])] } }
   if (i.kind === 'stay') { const stay = i.item as StayId; return { ...t, stay, stays: [...new Set([...t.stays, stay])], rooms: fitRooms(stay, active(t).length) ?? t.rooms } }
-  const id = i.item as PlaceId | EatId
-  return (id in PLACES ? t.places.includes(id as PlaceId) : t.eats.includes(id as EatId)) ? t : toggle(t, id)
+  if (i.kind === 'own') {
+    const rest = (t.own ?? []).filter((o) => o.id !== i.item), x = EXTRAS[i.item]
+    return { ...t, own: i.drop ? rest : [...rest, { id: i.item, name: x?.name ?? i.item, by: i.who, group: x?.group ?? i.group ?? 'see', cost: x?.cost ?? 0 }] }
+  }
+  const id = i.item as PlaceId | EatId, on = id in PLACES ? t.places.includes(id as PlaceId) : t.eats.includes(id as EatId)
+  return on === !i.drop ? t : toggle(t, id)
 }
+
+/** The planner's own changes go straight in. Friends have not seen this version yet. */
+export const addForPlanner = (i: Change) => setTrip((t) => log({ ...withIdea(t, i), reviews: { ...t.reviews, places: undefined } }, i.who, `${i.drop ? 'removed' : 'added'} ${itemName(i)}`, [i.item]))
+/** Takes out a stop that somebody added, from any screen. */
+export const dropOwn = (id: string) => setTrip((t) => { const o = t.own?.find((x) => x.id === id); return o ? log({ ...withIdea(t, { who: 'Aarav', kind: 'own', item: id, drop: true }), reviews: { ...t.reviews, places: undefined }, version: t.stage === 'plan' ? t.version + 1 : t.version }, 'Aarav', `removed ${o.name}`) : t })
 
 export const answerIdea = (topic: Topic, id: number, yes: boolean) => setTrip((t) => {
   const i = t.reviews[topic]?.ideas.find((x) => x.id === id)
@@ -141,7 +156,7 @@ function simulateReview(topic: Topic, zoyaWaits = 9000) {
   })()
   const wait = active(trip).filter((m) => m.role !== 'coordinator' && !heard(trip, topic, m.id)).sort((a, b) => Number(a.id === 'zoya') - Number(b.id === 'zoya'))
   wait.forEach((m, i) => later(1500 + i * 1300 + (m.id === 'zoya' ? zoyaWaits : 0), () => {
-    if (heard(trip, topic, m.id)) return
+    if (heard(trip, topic, m.id) || exploring.has(m.id)) return
     if (idea?.who === m.name) suggestIdea(topic, idea)
     else looksGood(topic, m.id)
   }))

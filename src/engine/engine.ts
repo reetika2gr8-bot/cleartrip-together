@@ -1,5 +1,5 @@
 import { CARS, DATES, DAYS, DESTS, EATS, MEALS_PER_DAY, NIGHTS, NAMES, PEAK, PERMIT, PLACES, STAYS, TRAINS } from './data'
-import type { CarId, CostLine, DestId, DiffRow, EatId, Member, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
+import type { CarId, CostLine, DestId, DiffRow, EatId, Member, OwnStop, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
 
 export const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
 
@@ -61,6 +61,7 @@ export function costs(t: Trip): { lines: CostLine[]; total: number; each: number
     { key: 'car', label: 'Car and driver, 3 days', detail: CARS[t.car].name, total: (CARS[t.car].perDay * DAYS + carExtra) * rates(t).car, shared: true, bookable: false },
     { key: 'meals', label: 'Meals', detail: `${rupees(MEALS_PER_DAY)} a day each`, total: MEALS_PER_DAY * DAYS * n, shared: false, bookable: false },
     ...(t.eats.length ? [{ key: 'eats', label: 'Restaurants you picked', detail: andList(t.eats.map((e) => EATS[e].name)), total: t.eats.reduce((a, e) => a + EATS[e].cost, 0) * n, shared: false, bookable: false }] : []),
+    ...(t.own?.some((o) => o.cost) ? [{ key: 'own', label: 'Stops the group added', detail: andList(t.own.filter((o) => o.cost).map((o) => o.name)), total: t.own.reduce((a, o) => a + o.cost, 0) * n, shared: false, bookable: false }] : []),
     { key: 'entry', label: 'Permit and entry fees', detail: `${rupees(PERMIT + entry)} each`, total: (PERMIT + entry) * n, shared: false, bookable: false },
     { key: 'buffer', label: 'Buffer for surprises', detail: `${rupees(t.buffer)} each, unspent money stays yours`, total: t.buffer * n, shared: false, bookable: false },
   ]
@@ -109,7 +110,7 @@ export const nameOf = (id: PlaceId | EatId) => (id in EATS ? EATS[id as EatId] :
 
 // ---------- Itinerary ----------
 
-export interface Slot { time: string; text: string; place?: PlaceId; eat?: EatId; note?: string }
+export interface Slot { time: string; text: string; place?: PlaceId; eat?: EatId; own?: string; note?: string }
 interface Day { day: string; title: string; main?: boolean; slots: Slot[] }
 
 /** Which day each restaurant falls on, 1 to 3, and when. Sunday only suits the café that opens. */
@@ -131,7 +132,19 @@ export function itinerary(t: Trip): Day[] {
     const [n, time] = mealTime(t, e), day = days.find((d) => d.day === names[n])!
     day.slots = [...day.slots, { time, text: EATS[e].name, eat: e, note: n === 1 && (t.date ?? 'ny') === 'ny' ? `${EATS[e].what}. Call first, it's New Year's Day` : EATS[e].what }].sort((a, b) => minutes(a.time) - minutes(b.time))
   }
+  // Stops people added go into the first gap of at least an hour, on the day that suits them.
+  for (const o of t.own ?? []) {
+    const gaps = GAPS[isAir(t.train) ? 'air' : 'rail'][o.group].filter(([n]) => n !== 2 || !t.places.some((p) => PLACES[p].side === 'south'))
+    const free = ([n, time]: [number, string]) => days.find((d) => d.day === names[n])!.slots.every((s) => Math.abs(minutes(s.time) - minutes(time)) >= 60)
+    const [n, time] = gaps.find(free) ?? gaps[0], day = days.find((d) => d.day === names[n])!
+    day.slots = [...day.slots, { time, text: o.name, own: o.id, note: `${o.by}'s pick. Check it's open` }].sort((a, b) => minutes(a.time) - minutes(b.time))
+  }
   return days
+}
+
+const GAPS: Record<'air' | 'rail', Record<OwnStop['group'], [day: number, time: string][]>> = {
+  rail: { see: [[1, '12:30 pm'], [2, '5:15 pm'], [3, '2:00 pm'], [3, '11:15 am'], [1, '5:30 pm']], eat: [[2, '6:30 pm'], [1, '12:45 pm'], [3, '1:45 pm'], [2, '7:45 pm'], [1, '8:45 pm']] },
+  air: { see: [[2, '5:45 pm'], [1, '5:30 pm'], [3, '10:45 am'], [3, '7:15 am']], eat: [[2, '6:45 pm'], [1, '5:30 pm'], [3, '11:00 am'], [2, '8:15 pm']] },
 }
 
 function stops(t: Trip): Day[] {

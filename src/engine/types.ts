@@ -13,12 +13,19 @@ export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'budget' | 'places' | '
 /** The three points where friends look before anything is settled. */
 export type Topic = 'places' | 'travel' | 'stay'
 
+/** A stop somebody in the group added. */
+export interface OwnStop { id: string; name: string; by: string; group: 'see' | 'eat'; cost: number }
+
 /** A change a friend would like. The coordinator decides. */
 export interface Idea {
   id: number
   who: string
-  kind: 'place' | 'eat' | 'ride' | 'stay'
+  /** `own` is anything outside Clara's picks: from the wider list, or typed in by a person. */
+  kind: 'place' | 'eat' | 'ride' | 'stay' | 'own'
   item: string
+  group?: OwnStop['group']
+  /** The friend wants this taken out. */
+  drop?: boolean
   note: string
   state: 'open' | 'added' | 'declined'
 }
@@ -69,6 +76,7 @@ export interface Trip {
   members: Member[]
   places: PlaceId[]
   eats: EatId[]
+  own?: OwnStop[]
   /** Journeys and stays being compared. The chosen ones are `train` and `stay`. */
   rides: TrainId[]
   stays: StayId[]

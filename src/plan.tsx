@@ -7,7 +7,7 @@ import { AgentMark, AgentStrip, Worked, planSteps } from './agent'
 import { ChatBox } from './chat'
 import { ask, type Answer } from './engine/intent'
 import type { EatId, Member, Piece, PlaceId, Proposal, StayId, TrainId, Trip } from './engine/types'
-import { commit, getTrip, log, patchMember, setTrip, useTrip } from './store'
+import { commit, getTrip, log, patchMember, setTrip, useTrip, dropOwn } from './store'
 import { Avatar, Delta, FeedWho, Money, Photo, Sheet, Thumb, photoOf } from './ui'
 import { TripMap } from './map'
 
@@ -117,6 +117,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
                   {s.place && <LockBtn p={s.place} name={s.text} />}
                   {s.place && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(togglePlace(t, s.place as PlaceId))}><X size={16} /></button>}
                   {s.eat && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(toggleEat(t, s.eat as EatId))}><X size={16} /></button>}
+                  {s.own && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => dropOwn(s.own!)}><X size={16} /></button>}
                 </li>))}</ol>
               {d.main && canEdit && <div className="chips">
                 {(Object.keys(PLACES) as PlaceId[]).filter((p) => !t.places.includes(p)).map((p) => <button key={p} className="chip" onClick={() => setProposal(togglePlace(t, p))}>Add {PLACES[p].name}</button>)}

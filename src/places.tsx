@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Coffee, ExternalLink, Plus, RefreshCw, Users, Utensils, X } from 'lucide-react'
+import { Coffee, ExternalLink, Plus, RefreshCw, Search, Users, Utensils, X } from 'lucide-react'
 import { DATES, EATS, FITS, PLACES, SET_ASIDE, STORIES, WISHES } from './engine/data'
 import { active, costs, itinerary, nameOf, rupees, suggest, toggle } from './engine/engine'
 import type { EatId, PlaceId, Trip, Wish } from './engine/types'
 import { AgentMark, Thinking, Top, Worked, useThinking, type Step } from './agent'
-import { agentLog, askFriends, log, setTrip, useTrip } from './store'
-import { Photo, Sheet, StoryLine, Thumb } from './ui'
+import { Explore } from './explore'
+import { agentLog, askFriends, dropOwn, log, setTrip, useTrip } from './store'
+import { Photo, StoryLine, Thumb } from './ui'
 import { TripMap } from './map'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
@@ -116,7 +117,7 @@ export function Places({ failNext, onFailed }: { failNext: boolean; onFailed: ()
 // ---------- The days ----------
 
 /** Days with only the stops. Trains and flights come in once they are chosen. */
-export const dayStops = (t: Trip) => itinerary(t).map((d) => ({ ...d, slots: d.slots.filter((s) => s.place || s.eat) })).filter((d) => DATES[t.date ?? 'ny'].days.slice(1, 4).includes(d.day))
+export const dayStops = (t: Trip) => itinerary(t).map((d) => ({ ...d, slots: d.slots.filter((s) => s.place || s.eat || s.own) })).filter((d) => DATES[t.date ?? 'ny'].days.slice(1, 4).includes(d.day))
 
 export function RouteStep() {
   const t = useTrip()
@@ -130,29 +131,25 @@ export function RouteStep() {
   ]
   const { step, ready, seconds, skip } = useThinking('route', steps.length, 1500)
   useEffect(() => { if (!undo) return; const id = window.setTimeout(() => setUndo(null), 5000); return () => clearTimeout(id) }, [undo])
-  const out = [...(Object.keys(PLACES) as PlaceId[]).filter((p) => !t.places.includes(p)), ...(Object.keys(EATS) as EatId[]).filter((e) => !t.eats.includes(e) && (!EATS[e].near || t.places.includes(EATS[e].near)))]
-  const more = overBy(t)
+  const more = overBy(t), own = t.own ?? []
+  if (adding) return <Explore me={t.members[0]} topic="places" onClose={() => setAdding(false)} />
   return (
     <div className="screen">
-      <Top title="Your three days" onBack={() => go('places')} sub={ready ? `${t.places.length} places, ${t.eats.length} food stops` : undefined} agent={ready ? ['needs', 'Change anything, then ask your friends'] : undefined} />
+      <Top title="Your three days" onBack={() => go('places')} sub={ready ? `${t.places.length + own.filter((o) => o.group === 'see').length} places, ${t.eats.length + own.filter((o) => o.group === 'eat').length} food stops` : undefined} agent={ready ? ['needs', 'Change anything, then ask your friends'] : undefined} />
       {!ready ? <div className="scroll"><Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /><div className="skeletons" aria-hidden="true"><i /></div></div> : <div className="scroll">
         <Worked steps={steps} seconds={t.thought.route} unsure="Arrival and leaving times come in once you choose how to travel." />
         {days.map((d, i) => { const pic = d.slots.find((s) => s.place && ['reiek', 'vantawng', 'hmuifang', 'durtlang', 'temple'].includes(s.place))?.place, drive = d.slots.reduce((a, s) => a + (s.place ? PLACES[s.place].driveMins : 0), 0); return (
           <section className="day" key={d.day}>{pic && <Photo name={pic} kind={PLACES[pic].kind} />}<h2>{`Day ${i + 1}`}<span>{d.day}{drive ? `, ${hours(drive)} driving` : ''}</span></h2>
-            {d.slots.length === 0 ? <p className="muted">Free. Add something, or keep it slow.</p> : <ol>{d.slots.map((s) => { const id = (s.place ?? s.eat)!; return (
+            {d.slots.length === 0 ? <p className="muted">Free. Add something, or keep it slow.</p> : <ol>{d.slots.map((s) => { if (s.own) return <li key={s.own}><time>{s.time}</time><div className="grow"><b>{s.text}</b><p>{s.note}</p></div><button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => dropOwn(s.own!)}><X size={16} /></button></li>; const id = (s.place ?? s.eat)!; return (
               <li key={id}><time>{s.time}</time><div className="grow"><b>{s.text}</b><p className={s.note?.startsWith('In time') ? 'good' : undefined}>{isEat(id) ? s.note : s.note ?? PLACES[id].distance}</p></div><button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => { change(id); setUndo(id) }}><X size={16} /></button></li>) })}</ol>}
             {i === sunday && <p className="hint">Most shops close on Sunday.</p>}
           </section>) })}
-        <button className="btn ghost full" onClick={() => setAdding(true)}><Plus size={17} /> Add a place or restaurant</button>
+        <button className="btn ghost full" onClick={() => setAdding(true)}><Search size={17} /> Explore and add more</button>
         <TripMap places={t.places} />
         <p className="hint">So far about {rupees(costs(t).each)} each, if you take the night train and Clara's hotel pick. You choose both next.</p>
       </div>}
       {undo && <div className="toast undo" role="status">Removed {nameOf(undo)} <button onClick={() => { change(undo); setUndo(null) }}>Undo</button></div>}
       {ready && <div className="dock">{more > 0 && <p className="err">{more} more than fits comfortably. The days will be full.</p>}<button className="btn" disabled={t.places.length === 0} onClick={() => askFriends('places')}><Users size={17} /> {t.reviews.places ? 'Back to the review' : `Ask ${n} friends to review`}</button></div>}
-      {adding && <Sheet title="Add to your trip" onClose={() => setAdding(false)} footer={<button className="btn" onClick={() => setAdding(false)}>Done</button>}>
-        {out.length === 0 ? <p>Everything I found is already in.</p> : <div className="stack">{out.map((id) => <div key={id} className="option add"><div className="grow"><b>{nameOf(id)}</b><p>{(isEat(id) ? EATS[id] : PLACES[id]).why}</p></div><Toggle on={false} name={nameOf(id)} onClick={() => change(id)} /></div>)}</div>}
-        <p className="hint"><Check size={13} /> I'll fit it into the right day for you.</p>
-      </Sheet>}
     </div>
   )
 }
