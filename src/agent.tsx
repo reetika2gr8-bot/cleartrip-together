@@ -30,7 +30,6 @@ export function AgentStrip({ state, text, progress, publish }: { state: AgentSta
     <div className={'strip ' + state} role="status">
       <AgentMark state={state} />
       <div className="grow"><span className="strip-name">Clara <AiTag /></span><p>{text}</p></div>
-      {state === 'needs' && <span className="turn">Your turn</span>}
       {state === 'working' && <i className="run"><i style={progress === undefined ? undefined : { transform: `scaleX(${progress})` }} className={progress === undefined ? 'loop' : ''} /></i>}
     </div>
   )
