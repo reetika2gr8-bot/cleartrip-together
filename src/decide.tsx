@@ -44,7 +44,7 @@ export function Where() {
       {!ready ? <div className="scroll"><Trail steps={steps} step={step} /><div className="skeletons" aria-hidden="true"><i /></div></div> : <div className="scroll where">
         <div className="hero" key={id}><Photo name={id}>{id === best && <AiPick />}<h2>{d.name}</h2><p>{d.line}</p></Photo></div>
         <div className="dest-tabs" role="radiogroup" aria-label="Places to compare">{ids.map((x) => (
-          <button key={x} role="radio" aria-checked={x === id} className={x === id ? 'on' : ''} onClick={() => setId(x)}><Thumb name={x} /><b>{DESTS[x].name}</b><small>About {rupees(fit[x].each)}</small></button>))}</div>
+          <button key={x} role="radio" aria-checked={x === id} className={x === id ? 'on' : ''} onClick={() => setId(x)}><Thumb name={x} /><b>{DESTS[x].name}</b><small>About {rupees(fit[x].each)}</small>{t.wants.where.includes(x) && <small className="yours">Your idea</small>}</button>))}</div>
         <p className={'been ' + (f.been.length ? 'bad' : 'good')}>{f.been.length ? <><CircleAlert size={18} /> {andList(f.been)} {has(f.been)} already been here</> : <><Check size={18} /> New for everyone who has replied</>}</p>
         {id === best && <p className="why"><span>Why {d.name}</span>{why}</p>}
         <dl className="facts">

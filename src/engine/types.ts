@@ -45,6 +45,8 @@ export interface Trip {
   stage: Stage
   chatStep: 'empty' | 'understood' | 'replies' | 'dated'
   prompt: string
+  /** What the coordinator asked for at the start. The choices made later are destination and date. */
+  wants: { where: DestId[]; date: DateId | null; /** Details the person gave, rather than Clara filling them in. */ sure: string[] }
   destination: DestId | null
   pace: 'relaxed' | 'packed'
   date: DateId | null

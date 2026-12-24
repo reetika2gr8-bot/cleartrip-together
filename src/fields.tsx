@@ -1,0 +1,81 @@
+import { useState, type ReactNode } from 'react'
+import { CalendarDays, Check, ChevronRight, CircleHelp, MapPin, Users, Wallet } from 'lucide-react'
+import { DATES, DESTS } from './engine/data'
+import { rupees } from './engine/engine'
+import { names, type Basics, type Field } from './engine/intent'
+import type { DateId, DestId } from './engine/types'
+import { Sheet, Thumb } from './ui'
+
+const ROWS: [Field, string, typeof MapPin][] = [['where', 'Where', MapPin], ['date', 'When', CalendarDays], ['people', 'People', Users], ['limit', 'Budget each', Wallet]]
+
+function shown(b: Basics, f: Field) {
+  if (b[f] === null) return null
+  if (f === 'where') return b.where === 'any' ? 'Not sure yet' : names(b.where as DestId[])
+  if (f === 'date') return b.date === 'any' ? 'Not sure yet' : DATES[b.date as DateId].label
+  if (f === 'people') return `${b.people}, including you`
+  return b.limit === 'any' ? 'No fixed budget' : `Up to ${rupees(b.limit as number)}`
+}
+
+export const Fields = ({ value, onOpen }: { value: Basics; onOpen: (f: Field) => void }) => (
+  <div className="fields">{ROWS.map(([f, label, Icon]) => { const v = shown(value, f); return (
+    <button type="button" key={f} className={v ? 'set' : ''} onClick={() => onOpen(f)}><Icon size={20} /><span>{label}</span><b>{v ?? 'Add'}</b><ChevronRight size={17} /></button>) })}</div>
+)
+
+export function Picker({ field, value, onSave, onClose }: { field: Field; value: Basics; onSave: (b: Partial<Basics>) => void; onClose: () => void }) {
+  const save = (b: Partial<Basics>) => { onSave(b); onClose() }
+  if (field === 'where') return <WherePicker value={value.where} save={(where) => save({ where })} onClose={onClose} />
+  if (field === 'date') return <DatePicker value={value.date} save={(date) => save({ date })} onClose={onClose} />
+  if (field === 'people') return <PeoplePicker value={value.people} save={(people) => save({ people })} onClose={onClose} />
+  return <BudgetPicker value={value.limit} save={(limit) => save({ limit })} onClose={onClose} />
+}
+
+const Done = ({ disabled, onClick }: { disabled?: boolean; onClick: () => void }) => <button className="btn" disabled={disabled} onClick={onClick}>Done</button>
+const Row = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) => <button type="button" className={'option ' + (on ? 'picked' : '')} aria-pressed={on} onClick={onClick}>{children}{on && <Check size={20} />}</button>
+
+function WherePicker({ value, save, onClose }: { value: Basics['where']; save: (v: DestId[] | 'any') => void; onClose: () => void }) {
+  const [v, setV] = useState<DestId[] | 'any'>(value ?? [])
+  const list = v === 'any' ? [] : v
+  return <Sheet title="Where would you like to go?" onClose={onClose} footer={<Done disabled={v !== 'any' && !v.length} onClick={() => save(v)} />}>
+    <div className="stack">
+      <Row on={v === 'any'} onClick={() => setV('any')}><span className="row-icon"><CircleHelp size={22} /></span><div className="grow"><b>Not sure yet</b><p>I'll compare places for you</p></div></Row>
+      {(Object.keys(DESTS) as DestId[]).map((d) => <Row key={d} on={list.includes(d)} onClick={() => setV(list.includes(d) ? list.filter((x) => x !== d) : [...list, d])}><Thumb name={d} /><div className="grow"><b>{DESTS[d].name}</b><p>{DESTS[d].state} · {DESTS[d].journey}</p></div></Row>)}
+    </div>
+    <p className="hint">Pick more than one if you're torn. This demo can compare all three, but only has a full plan for Aizawl.</p>
+  </Sheet>
+}
+
+const MONTHS: { id: DateId; name: string; /** Blank cells before the 1st, weeks starting on Monday. */ blanks: number; days: number; from: number }[] = [
+  { id: 'jan', name: 'January 2027', blanks: 4, days: 31, from: 23 },
+  { id: 'feb', name: 'February 2027', blanks: 0, days: 28, from: 5 },
+]
+
+function DatePicker({ value, save, onClose }: { value: Basics['date']; save: (v: DateId | 'any') => void; onClose: () => void }) {
+  const [v, setV] = useState(value)
+  return <Sheet title="When do you want to go?" onClose={onClose} footer={<div className="row"><button className="btn ghost" onClick={() => save('any')}>Not sure yet</button><button className="btn grow" disabled={!v || v === 'any'} onClick={() => v && save(v)}>{v && v !== 'any' ? `Use ${DATES[v].short}` : 'Pick a date'}</button></div>}>
+    <p className="hint">This demo only has prices for two trips, three days each.</p>
+    <div className="chips">{MONTHS.map((m) => <button type="button" key={m.id} className={'chip ' + (v === m.id ? 'on' : '')} aria-pressed={v === m.id} onClick={() => setV(m.id)}>{DATES[m.id].label}</button>)}</div>
+    {MONTHS.map((m) => <section key={m.id} className="month"><h3>{m.name}</h3>
+      <div className="cal">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <small key={i} aria-hidden="true">{d}</small>)}
+        {Array.from({ length: m.days }, (_, i) => i + 1).map((n) => { const open = n >= m.from && n < m.from + 3, on = open && v === m.id, style = n === 1 ? { gridColumnStart: m.blanks + 1 } : undefined
+          return open ? <button type="button" key={n} style={style} className={'open' + (on ? ' on' : '') + (n === m.from ? ' first' : '') + (n === m.from + 2 ? ' last' : '')} aria-pressed={on} aria-label={`${n} ${m.name}, part of ${DATES[m.id].label}`} onClick={() => setV(m.id)}>{n}</button> : <i key={n} style={style}>{n}</i> })}</div></section>)}
+  </Sheet>
+}
+
+function PeoplePicker({ value, save, onClose }: { value: number | null; save: (v: number) => void; onClose: () => void }) {
+  const [n, setN] = useState(value ?? 6)
+  return <Sheet title="How many of you?" onClose={onClose} footer={<Done onClick={() => save(n)} />}>
+    <div className="row spread"><b>People, including you</b><div className="stepper"><button aria-label="One fewer" disabled={n <= 4} onClick={() => setN(n - 1)}>−</button><b aria-live="polite">{n}</b><button aria-label="One more" disabled={n >= 8} onClick={() => setN(n + 1)}>+</button></div></div>
+    <p className="hint">This demo can plan for 4 to 8 people.</p>
+  </Sheet>
+}
+
+function BudgetPicker({ value, save, onClose }: { value: Basics['limit']; save: (v: number | 'any') => void; onClose: () => void }) {
+  const [text, setText] = useState(typeof value === 'number' ? String(value) : '')
+  const n = Number(text.replace(/\D/g, '')), bad = text !== '' && n < 1000
+  return <Sheet title="What's your budget?" onClose={onClose} footer={<div className="row"><button className="btn ghost" onClick={() => save('any')}>No fixed budget</button><button className="btn grow" disabled={!text || bad} onClick={() => save(n)}>Done</button></div>}>
+    <label className="lbl" htmlFor="my-budget">The most you want to spend, per person</label>
+    <div className="rupee-input"><span>₹</span><input id="my-budget" inputMode="numeric" placeholder="9,000" value={text} onChange={(e) => setText(e.target.value.replace(/[^\d,]/g, ''))} /></div>
+    <div className="chips">{[8000, 9000, 12000].map((x) => <button type="button" key={x} className={'chip ' + (n === x ? 'on' : '')} aria-pressed={n === x} onClick={() => setText(String(x))}>{rupees(x)}</button>)}</div>
+    {bad ? <p className="err" role="alert">That looks too low. Enter at least ₹1,000.</p> : <p className="hint">It covers travel, stay, car and food. Your friends add their own, privately.</p>}
+  </Sheet>
+}

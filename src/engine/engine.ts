@@ -15,7 +15,7 @@ export function makeMembers(n: number): Member[] {
 
 export function newTrip(size = 6): Trip {
   return {
-    version: 1, stage: 'home', chatStep: 'empty', prompt: '', destination: null, pace: 'relaxed', date: null,
+    version: 1, stage: 'home', chatStep: 'empty', prompt: '', wants: { where: [], date: null, sure: [] }, destination: null, pace: 'relaxed', date: null,
     members: makeMembers(size),
     shortlist: ['sunrise', 'reiek', 'durtlang', 'stars', 'temple', 'hmuifang', 'vantawng'],
     places: [], planName: '', stay: 'hillcrest', rooms: fitRooms('hillcrest', size)!, car: fitCar(size),

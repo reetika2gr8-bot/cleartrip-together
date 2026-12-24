@@ -5,7 +5,7 @@ import type { Member, Proposal, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
-const KEY = 'group-trip-v3'
+const KEY = 'group-trip-v4'
 
 function load(): Trip {
   try {

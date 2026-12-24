@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { active, destFit, itinerary, lostWishes, stayAnswers, stayStatus, tasteClash, wishMet, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
-import { ask, phrases, understand } from './intent'
+import { ask, phrases, sentence, understand } from './intent'
 import { SAMPLE_REPLIES, STARTER } from './data'
 
 const base = () => {
@@ -97,6 +97,15 @@ describe('understanding text', () => {
   it('notices trips too small for the demo plan', () => {
     for (const x of ['a solo trip to Aizawl', 'two of us, 3 days', 'with my wife to Aizawl']) expect(understand(x).small).toBe(true)
     expect(understand(STARTER).small).toBe(false)
+  })
+  it('reads tapped answers the same way as typed ones', () => {
+    const tapped = sentence({ where: ['aizawl', 'haflong'], date: 'feb', people: 5, limit: 9000 })
+    expect(understand(tapped)).toMatchObject({ named: ['aizawl', 'haflong'], date: 'feb', size: 5, limit: 9000, small: false })
+    expect(understand(sentence({ where: 'any', date: 'any', people: null, limit: 'any' }))).toMatchObject({ named: [], date: null, size: null, limit: null, destination: null })
+  })
+  it('says which dates it has no prices for', () => {
+    expect(understand('Aizawl, 23-25 Jan')).toMatchObject({ date: 'jan', otherDate: null })
+    expect(understand('Aizawl on 12 March')).toMatchObject({ date: null, otherDate: '12 March' })
   })
   it('handles short requests', () => {
     expect(ask(base(), 'Kabir can\'t come').leave).toBe('kabir')

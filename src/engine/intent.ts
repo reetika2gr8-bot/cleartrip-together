@@ -1,11 +1,31 @@
-import { DESTS, PLACES } from './data'
+import { DATES, DESTS, PLACES } from './data'
 import { active, costs, driveHours, findOptions, gapOf, rupees, swapStay, stayAnswers, swapTrain, togglePlace } from './engine'
-import type { DestId, PlaceId, Proposal, Trip } from './types'
+import type { DateId, DestId, PlaceId, Proposal, Trip } from './types'
 
 const WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
+const DATE = /\b(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|–|to)\s*\d{1,2}(?:st|nd|rd|th)?)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i
 const num = (s: string) => WORDS[s.toLowerCase()] ?? Number(s)
 
-export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null }
+/** What someone can set by tapping. null means not answered, 'any' means they said they don't know yet. */
+export interface Basics { where: DestId[] | 'any' | null; date: DateId | 'any' | null; people: number | null; limit: number | 'any' | null }
+export type Field = keyof Basics
+export const EMPTY: Basics = { where: null, date: null, people: null, limit: null }
+export const anySet = (b: Basics) => Object.values(b).some((v) => v !== null)
+
+export const names = (ids: DestId[]) => ids.map((d) => DESTS[d].name).join(' or ')
+
+/** Puts the tapped answers into words, so tapping and typing are read in the same way. */
+export function sentence(b: Basics) {
+  const parts = [
+    b.where === 'any' ? 'Not sure where yet' : b.where && names(b.where),
+    b.date === 'any' ? 'any dates' : b.date && DATES[b.date].label,
+    b.people && `${b.people} people`,
+    b.limit === 'any' ? 'no fixed budget' : b.limit && `up to ${rupees(b.limit)} each`,
+  ].filter(Boolean).join(', ')
+  return parts ? parts[0].toUpperCase() + parts.slice(1) + '.' : ''
+}
+
+export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null; date: DateId | null; /** Dates the demo has no prices for. */ otherDate: string | null }
 
 /** Rule-based reading of the first message. No language model is involved. */
 export function understand(text: string): Understood {
@@ -15,6 +35,8 @@ export function understand(text: string): Understood {
   const to = t.match(/\bto\s+([A-Z][a-z]+)/)
   const from = t.match(/\bfrom\s+([A-Z][a-z]+)/)
   const limit = t.match(/(?:₹|rs\.?|inr|under|below|budget(?: of| is)?)\s*₹?\s*(\d[\d,]*)\s*(k)?/i)
+  const when = t.match(DATE)
+  const date = !when ? null : /jan/i.test(when[2]) && when[1] === '23' ? 'jan' : /feb/i.test(when[2]) && Number(when[1]) === 5 ? 'feb' : null
   const interests = (['sunrise', 'sunset', 'stargazing', 'scenic', 'food', 'trek'] as const).filter((i) => new RegExp(i.replace('stargazing', 'star'), 'i').test(t))
   return {
     small: (size !== null && num(size[1]) < 4) || /\b(solo|alone|just me|by myself|just the two|couple|my (?:wife|husband|partner|girlfriend|boyfriend))\b/i.test(t),
@@ -23,10 +45,11 @@ export function understand(text: string): Understood {
     destination: to ? to[1] : /aizawl/i.test(t) ? 'Aizawl' : null, origin: from ? from[1] : /guwahati/i.test(t) ? 'Guwahati' : null,
     pace: /packed|as much as|cover everything|adventur/i.test(t) ? 'packed' : 'relaxed', interests,
     limit: limit ? Number(limit[1].replace(/,/g, '')) * (limit[2] ? 1000 : 1) : null,
+    date, otherDate: when && !date ? when[0] : null,
   }
 }
 
-const PHRASE = /(\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+const PHRASE = /(\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
 
 /** Splits a message into plain text and the parts the agent picked up. */
 export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)
