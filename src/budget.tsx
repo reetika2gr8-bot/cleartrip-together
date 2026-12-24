@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, Check, MapPin, Wallet, X } from 'lucide-react'
+import { BedDouble, CalendarDays, Car, Check, MapPin, TicketCheck, TriangleAlert, Wallet, X } from 'lucide-react'
 import { DATES, DESTS, PEAK_STORY, WISHES } from './engine/data'
 import { andList, costs, destFit, findOptions, gapOf, planFor, rupees } from './engine/engine'
 import { STEP } from './engine/intent'
@@ -20,8 +20,7 @@ export function OverBudget() {
   const { closest, tried } = findOptions(t)
   const usual = planFor({ ...t, date: 'feb' }), n = t.members.length
   const line = (x: Trip, key: string) => costs(x).lines.find((l) => l.key === key)!.total / n
-  const rises = ([['stay', 'Stay, 2 nights'], ['car', 'Car and driver'], ['entry', 'Permit and entry']] as const).map(([k, label]) => ({ label, before: line(usual, k), after: line(t, k) }))
-  const top = Math.max(...rises.map((r) => r.after))
+  const rises = ([['stay', 'Stay, 2 nights', BedDouble], ['car', 'Car and driver', Car], ['entry', 'Permit and entry', TicketCheck]] as const).map(([k, label, Icon]) => ({ label, Icon, before: line(usual, k), after: line(t, k) }))
   const similar = (['nongjrong', 'haflong'] as DestId[]).map((id) => ({ id, ...destFit(t, id) })).filter((x) => !x.over)
   const canMove = peak && !gapOf(usual)
 
@@ -46,11 +45,11 @@ export function OverBudget() {
     <div className="screen">
       <Top title={ready ? 'Your budget' : 'Planning Aizawl'} onBack={() => setTrip((x) => ({ ...x, stage: 'chat' }))} agent={ready ? ['needs', 'Nothing fits. Please choose one'] : undefined} />
       {!ready ? <div className="scroll"><Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /><div className="skeletons" aria-hidden="true"><i /></div></div> : <div className="scroll">
-        <p className="big-line">I couldn't find an Aizawl trip within <b>{rupees(budget)} each</b>.</p>
+        <div className="no-fit"><span><TriangleAlert size={26} /></span><p className="big-line">I couldn't find an Aizawl trip within <b>{rupees(budget)} each</b>.</p></div>
         {peak && <p className="why"><span>Why</span>New Year is peak season. Aizawl is crowded, so stays, cars and activities cost more.</p>}
         {peak && <section className="rise" aria-label="What costs more at New Year, each">
-          <header><h2>What went up</h2><small><i /> Usual <i className="now" /> New Year</small></header>
-          {rises.map((r) => <div key={r.label}><span>{r.label}</span><b>{rupees(r.before)} <em>to {rupees(r.after)}</em></b><i style={{ width: `${(r.after / top) * 100}%` }}><i style={{ width: `${(r.before / r.after) * 100}%` }} /></i></div>)}</section>}
+          <header><h2>What went up</h2><small>For each person</small></header>
+          {rises.map(({ label, Icon, before, after }) => <div key={label}><span className="rise-icon"><Icon size={19} /></span><p><b>{label}</b><small>Usually {rupees(before)}</small></p><p><b>{rupees(after)}</b><small className="more">+{rupees(after - before)}</small></p></div>)}</section>}
         <div className="closest"><div><small>Your budget</small><b>{rupees(budget)}</b></div><div><small>Cheapest trip</small><b>{rupees(closest.after)}</b></div><div><small>My full plan</small><b>{rupees(each)}</b></div></div>
         <h2>What would you like to change?</h2>
         <div className="stack" role="radiogroup" aria-label="Ways to go on">
