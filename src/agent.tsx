@@ -36,7 +36,7 @@ export function AgentStrip({ state, text, progress, publish }: { state: AgentSta
 }
 
 export const Top = ({ title, onBack, sub, agent }: { title: string; onBack?: () => void; sub?: string; agent?: [state: AgentState, text: string, progress?: number] }) => (<>
-  <header className="top">{onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}<div className="grow"><h1>{title}</h1>{sub && <p>{sub}</p>}</div></header>
+  <header className="top">{onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}<div className="grow"><h1 className={title === 'Clara' ? 'ai-name' : undefined}>{title}</h1>{sub && <p>{sub}</p>}</div></header>
   {agent && <AgentStrip state={agent[0]} text={agent[1]} progress={agent[2]} publish />}
 </>)
 
@@ -44,17 +44,6 @@ export const AiPick = () => <span className="suggested">Clara's pick</span>
 
 /** `looks` are the things it goes through on the way, shown one at a time. */
 export type Step = [doing: string, found: string, looks?: string[]]
-
-/** Moves through a list of steps at a readable pace. */
-export function useSteps(count: number, ms: number, skip = false) {
-  const [step, setStep] = useState(skip ? count : 0)
-  useEffect(() => {
-    if (step >= count) return
-    const id = window.setTimeout(() => setStep(step + 1), ms)
-    return () => clearTimeout(id)
-  }, [step, count, ms])
-  return step
-}
 
 /**
  * Clara's work, slow enough to follow. The time is remembered, so coming back to a screen

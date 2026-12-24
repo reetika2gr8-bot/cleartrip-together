@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, Eye, House, LoaderCircle, MapPin, MessageCircle, Mic, Moon, Pencil, RefreshCw, Share2, Ticket, TicketCheck, Users, X, Zap } from 'lucide-react'
+import { ArrowLeft, ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, Eye, House, LoaderCircle, MapPin, MessageCircle, Moon, Pencil, RefreshCw, Share2, Ticket, TicketCheck, Users, X, Zap } from 'lucide-react'
 import { CARS, DATES, DESTS, STARTER, STAYS, TRAINS, WISHES } from './engine/data'
 import { active, allConfirmed, costs, findOptions, gapOf, isAir, makeMembers, outOfReach, planFor, readyToBook, roomText, rupees, stayStatus, suggest, without } from './engine/engine'
 import { anySet, EMPTY, names, phrases, rangeText, sentence, toRange, understand, type Basics, type Field } from './engine/intent'
@@ -10,6 +10,8 @@ import { StayStep, Travel, Where } from './decide'
 import { OverBudget } from './budget'
 import { Places, RouteStep } from './places'
 import { PlanScreen, ProposalBody } from './plan'
+import { ChatBox } from './chat'
+import { Ready } from './ready'
 import { GroupReview } from './review'
 import { Voice } from './voice'
 import { AGENT, askToConfirm, commit, confirmPlan, later, getTrip, log, setTrip, shareTrip, useTrip } from './store'
@@ -31,6 +33,7 @@ export function CoordinatorApp({ openFriend, failNext, onFailed }: { openFriend:
     case 'chat': return <Chat onBack={toHome} openFriend={openFriend} />
     case 'where': return <Where />
     case 'budget': return <OverBudget />
+    case 'next-travel': case 'next-stay': return <Ready key={t.stage} next={t.stage === 'next-stay' ? 'stay' : 'travel'} />
     case 'travel': return <Travel />
     case 'stay': return <StayStep />
     case 'places': return <Places failNext={failNext} onFailed={onFailed} />
@@ -246,8 +249,8 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
           </div>}
         <div ref={end} />
       </div>
-      <div className="dock">
-        {voice ? <Voice onClose={() => setVoice(false)} onDone={(x) => { setVoice(false); setProblem(''); setText((old) => [old.trim(), x].filter(Boolean).join(' ')) }} /> : (t.chatStep === 'empty' || problem) && !thinking ? <><form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={Math.min(7, Math.ceil(Math.max(1, text.length) / 26))} value={text} onChange={(e) => setText(e.target.value)} placeholder={tapped ? 'Anything else?' : 'Or type or say your idea'} aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} /><button type="button" className="mic" aria-label="Speak your idea" onClick={() => setVoice(true)}><Mic size={20} /></button>{!tapped && <button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button>}</form>{tapped && <button className="btn" onClick={() => send(text)}>Continue</button>}</>
+      <div className={'dock' + ((t.chatStep === 'empty' || problem) && !thinking && !voice ? ' ai' : '')}>
+        {voice ? <Voice onClose={() => setVoice(false)} onDone={(x) => { setVoice(false); setProblem(''); setText((old) => [old.trim(), x].filter(Boolean).join(' ')) }} /> : (t.chatStep === 'empty' || problem) && !thinking ? <><ChatBox value={text} onChange={setText} onSend={send} placeholder={tapped ? 'Anything else?' : 'Ask Clara to plan a trip'} label="Describe your trip" sendable={!tapped} onMic={() => setVoice(true)} />{tapped && <button className="btn" onClick={() => send(text)}>Continue</button>}</>
           : !thinking ? <>{onlyAizawl && <button className="btn" onClick={plan}>Plan the trip to Aizawl</button>}
             {!onlyAizawl && <button className="btn" onClick={() => go('where')}>Compare where to go</button>}
             {t.shared ? <button className="btn ghost" onClick={() => openFriend('zoya')}>See Zoya's phone</button> : <button className="btn ghost" onClick={() => setSheet('share')}><Share2 size={17} /> Share with friends</button>}</> : <p className="hint center">Nothing is booked until you say so.</p>}
@@ -322,7 +325,7 @@ function DropOut({ id }: { id: string }) {
         <div className="incoming"><Avatar name={m.name} /><p>“So sorry, my leave got cancelled. You all go ahead!”<small>Sample message. Nothing is booked yet, so there's no cancellation fee.</small></p></div>
         {!ready ? <Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /> : <>
           <table className="rise"><caption>Cost for each person</caption>
-            <tbody>{([['Before', costs(t).each], ['If nothing changes', stuck], ['With my fix', p.after]] as const).map(([l, v]) => <tr key={l}><th scope="row">{l}</th><td>{rupees(v)}</td></tr>)}</tbody></table>
+            <tbody>{([['Before', costs(t).each], ['If nothing changes', stuck], ['With my fix', p.after]] as const).map(([l, v]) => <tr key={l}><th scope="row">{l}</th><td className={l === 'With my fix' && !p.gap && v < stuck ? 'good' : undefined}>{rupees(v)}</td></tr>)}</tbody></table>
           <p className="why"><span>What happened</span>The stay and car cost the same with fewer people sharing.{over ? ` That puts the plan ${rupees(over)} over your budget.` : ''}</p>
           <h2>{p.gap ? 'The closest I can get' : 'My smallest fix'}</h2>
           <ul className="diff">{p.changed.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div><s>{r.before}</s><b>{r.after}</b></div></li>)}</ul>
@@ -377,7 +380,7 @@ function Review() {
         <div className="total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'ny'].short} · {rupees(c.total)} in total</p></div>
         <h2>Booked here</h2>
         <ul className="book-list">
-          <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, ${TRAINS[t.train].name}`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
+          <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p className={t.booking.train === 'held' ? 'good' : undefined}>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, ${TRAINS[t.train].name}`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
           <li className={sold ? 'bad' : ''}><span className="state">{sold ? <X size={18} className="bad-text" /> : phase === 'done' ? <Check size={18} className="ok-text" /> : phase === 'stay' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{STAYS[t.stay].name}</b><p>{sold ? 'Sold out while booking' : `${roomText(t.rooms)}, 2 nights`}</p></div><b>{rupees(c.lines[1].total)}</b></li>
         </ul>
         {sold && p ? <section className="card error" role="alert"><b>{STAYS[t.stay].name} just sold out</b><p>Your {ride} seats are safe, so I compared {fix!.tried} {fix!.tried === 1 ? 'way' : 'ways'} to change only what's left.</p><ProposalBody p={p} />{stayStatus(t, p.next.stay).check === 'listed' && <p className="hint">{STAYS[p.next.stay].name} is listed, not confirmed. I'll ask them as soon as you switch.</p>}</section>

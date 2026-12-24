@@ -9,7 +9,7 @@ import { confirmPlan, log, patchMember, setTrip, useTrip } from './store'
 import { FeedWho, Money, Thumb } from './ui'
 
 const STAGE_TEXT: Record<string, string> = {
-  home: 'Aarav is getting started', budget: 'Aarav is looking at the budget', chat: 'Aarav is telling Clara the details', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'Aarav is choosing a hotel', places: 'Aarav is choosing places and food', route: 'Aarav is putting the days together',
+  home: 'Aarav is getting started', budget: 'Aarav is looking at the budget', chat: 'Aarav is telling Clara the details', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'Aarav is choosing a hotel', places: 'Aarav is choosing places and food', route: 'Aarav is putting the days together', 'next-travel': 'The itinerary is settled', 'next-stay': 'The travel is settled',
 }
 
 const HelpButton = ({ me }: { me: Member }) => me.role !== 'viewer' ? null : me.asksToHelp
@@ -28,7 +28,7 @@ export function FriendApp({ id }: { id: string }) {
 
   const place = t.destination ?? (t.wants.where.length === 1 ? t.wants.where[0] : null)
   if (t.stage.startsWith('ask-')) return <FriendReview key={t.stage} me={me} topic={t.stage.slice(4) as Topic} />
-  if (['home', 'chat', 'where', 'budget', 'travel', 'places', 'route', 'stay'].includes(t.stage))
+  if (['home', 'chat', 'where', 'budget', 'travel', 'places', 'route', 'stay', 'next-travel', 'next-stay'].includes(t.stage))
     return (
       <div className="screen">
         <div className="scroll">

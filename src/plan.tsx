@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUp, BedDouble, Car, Check, ChevronRight, CircleAlert, Share2, LoaderCircle, Lock, LockOpen, Phone, Plane, TrainFront, X } from 'lucide-react'
+import { ArrowLeft, BedDouble, Car, Check, ChevronRight, CircleAlert, Share2, LoaderCircle, Lock, LockOpen, Phone, Plane, TrainFront, X } from 'lucide-react'
 import { CARS, DATES, DESTS, EATS, PLACES, STAYS, TRAINS, WISHES } from './engine/data'
 import { active, andList, costs, driveHours, findOptions, fitRooms, gapOf, itinerary, lostWishes, roomText, rupees, stayStatus, swapStay, isAir, nameOf, swapTrain, toggleEat, togglePlace, wishMet } from './engine/engine'
 import { StayAnswers } from './decide'
-import { AgentMark, AgentStrip, Worked, planSteps, useSteps } from './agent'
+import { AgentMark, AgentStrip, Worked, planSteps } from './agent'
+import { ChatBox } from './chat'
 import { ask, type Answer } from './engine/intent'
 import type { EatId, Member, Piece, PlaceId, Proposal, StayId, TrainId, Trip } from './engine/types'
 import { commit, getTrip, log, patchMember, setTrip, useTrip } from './store'
@@ -83,10 +84,10 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
         </div>
         <div className="price-row"><div><strong><Money value={c.each} /></strong> each</div><span className="muted"><Money value={c.total} /> in total</span></div>
         {t.stage !== 'booked' && <AgentStrip publish={viewer.role === 'coordinator'} state={asking || t.rechecking ? 'working' : gap > 0 && canEdit ? 'needs' : 'done'}
-          text={asking ? `Working on “${asking}”` : t.rechecking ? `Asking ${STAYS[t.stay].name} about the rooms` : gap > 0 ? (canEdit ? 'Over budget. I can fix it' : 'Over budget. Aarav can fix it') : t.budget ? 'Checked. Within budget' : 'Checked. No budget set'} />}
+          text={asking ? `Working on “${asking}”` : t.rechecking ? `Asking ${STAYS[t.stay].name} about the rooms` : gap > 0 ? (canEdit ? 'Over budget. I can fix it' : 'Over budget. Aarav can fix it') : t.budget ? 'Checked and ready' : 'Checked. No budget set'} />}
         {gap > 0
           ? <button className="limit bad" onClick={() => canEdit && setSheet('gap')}><CircleAlert size={16} /><span className="grow">{rupees(gap)} over budget</span>{canEdit && <b>Fix</b>}</button>
-          : t.stage === 'booked' && t.budget && <p className="limit good"><Check size={16} /> Within budget</p>}
+          : t.budget && <p className="limit good"><Check size={16} /> {t.budget > c.each ? `${rupees(t.budget - c.each)} each under budget` : 'Within budget'}</p>}
         <div className="tabs" role="tablist">
           {(['plan', 'costs', 'friends', 'updates'] as Tab[]).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x[0].toUpperCase() + x.slice(1)}{x === 'friends' && waitingHelp.length > 0 && viewer.role === 'coordinator' && <i className="dot" aria-label="New request" />}</button>)}
         </div>
@@ -112,7 +113,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
             <section className="day" key={d.day}>{pic && <Photo name={pic} kind={PLACES[pic].kind} />}<h2>{d.title}<span>{d.day}</span></h2>
               <ol>{d.slots.map((s) => (
                 <li key={s.time + s.text} className={[s.place, s.eat].some((x) => x && fresh.has(x)) ? 'fresh' : ''}>
-                  <time>{s.time}</time><div className="grow"><b>{s.text}</b>{s.note && <p>{s.note}</p>}</div>
+                  <time>{s.time}</time><div className="grow"><b>{s.text}</b>{s.note && <p className={s.note.startsWith('In time') ? 'good' : undefined}>{s.note}</p>}</div>
                   {s.place && <LockBtn p={s.place} name={s.text} />}
                   {s.place && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(togglePlace(t, s.place as PlaceId))}><X size={16} /></button>}
                   {s.eat && canEdit && <button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => setProposal(toggleEat(t, s.eat as EatId))}><X size={16} /></button>}
@@ -150,7 +151,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
         </section>}
       </div>
 
-      <div className="dock">
+      <div className={'dock' + (canEdit ? ' ai' : '')}>
         {canEdit && <AskBar by={viewer.name} onProposal={setProposal} onLeave={onLeave} onBusy={setAsking} />}
         {footer}
       </div>
@@ -192,33 +193,33 @@ export function GapSheet({ onClose, onPick }: { onClose: () => void; onPick: (p:
   )
 }
 
+/** What happens between asking and the answer. Each line is something the engine does. */
+const ASK_STEPS = ['Reading your request', 'Trying it on the plan', 'Checking the budget']
+
 function AskBar({ by, onProposal, onLeave, onBusy }: { by: string; onBusy: (q: string) => void; onProposal: (p: Proposal) => void; onLeave?: (id: string) => void }) {
   const [text, setText] = useState('')
   const [answer, setAnswer] = useState<(Answer & { q: string }) | null>(null)
   const [pending, setPending] = useState('')
-  const run = (q: string) => { if (q.trim() && !pending) { setText(''); setAnswer(null); setPending(q.trim()); onBusy(q.trim()) } }
+  const [step, setStep] = useState(0)
+  const run = (q: string) => { if (q.trim() && !pending) { setText(''); setAnswer(null); setStep(0); setPending(q.trim()); onBusy(q.trim()) } }
   const finish = () => {
     const q = pending, a = ask(getTrip(), q)
     setPending(''); onBusy('')
     if (a.leave) { if (onLeave) { setAnswer(null); onLeave(a.leave) } else setAnswer({ q, text: 'Only Aarav can take someone off the trip.' }); return }
     setAnswer({ ...a, q })
   }
+  useEffect(() => {
+    if (!pending) return
+    const id = window.setTimeout(() => (step < ASK_STEPS.length ? setStep(step + 1) : finish()), step < ASK_STEPS.length ? 480 : 0)
+    return () => clearTimeout(id)
+  }, [pending, step]) // finish reads the newest trip itself
   return (
     <div className="ask">
-      {pending && <AskWork q={pending} onDone={finish} />}
       {answer && <div className="answer" role="status"><AgentMark size={24} /><div className="grow"><button className="icon-btn small" aria-label="Dismiss" onClick={() => setAnswer(null)}><X size={16} /></button><p className="q">{answer.q}</p><p>{answer.text}</p>
         {answer.proposal && <button className="btn small" onClick={() => { onProposal(answer.proposal!); setAnswer(null) }}>See the change <Delta value={answer.proposal.after - answer.proposal.before} /></button>}
         {answer.chips && <div className="chips">{answer.chips.map((x) => <button key={x} className="chip" onClick={() => run(x)}>{x}</button>)}</div>}</div></div>}
-      <form onSubmit={(e) => { e.preventDefault(); run(text) }}><AgentMark size={24} state={pending ? 'working' : 'idle'} /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask Clara, like “make it cheaper”" aria-label={`Ask for a change as ${by}`} /><button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button></form>
+      <ChatBox value={text} onChange={setText} onSend={run} placeholder="Ask Clara to change it" label={`Ask for a change as ${by}`} ideas={['Make it cheaper', 'Show another stay', 'Take a flight']}
+        busy={pending ? ASK_STEPS[Math.min(step, ASK_STEPS.length - 1)] : undefined} onStop={() => { setPending(''); onBusy('') }} />
     </div>
   )
-}
-
-/** What happens between asking and the answer. Each line is something the engine does. */
-function AskWork({ q, onDone }: { q: string; onDone: () => void }) {
-  const steps = ['Reading your request', 'Trying it on the plan', 'Checking the budget']
-  const step = useSteps(steps.length, 380)
-  const done = step >= steps.length
-  useEffect(() => { if (done) onDone() }, [done]) // onDone changes every render; it should run once
-  return <div className="answer" role="status"><AgentMark size={24} state="working" /><div className="grow"><p className="q">{q}</p><p>{steps[Math.min(step, steps.length - 1)]}</p></div></div>
 }

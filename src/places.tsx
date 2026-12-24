@@ -34,7 +34,7 @@ function PlaceCard({ t, id }: { t: Trip; id: PlaceId }) {
     <article className={'place ' + (on ? '' : 'off')}><Photo name={id} kind={p.kind}><h2>{p.name}</h2></Photo>
       <div className="place-body">
         <p className="muted">{p.distance} · {p.visit}{p.driveMins ? ` · ${hours(p.driveMins)} return drive` : ''}</p>
-        <div className="reason"><AgentMark size={20} /><div>{wish && <b>You asked for {WISHES[wish].short}. </b>}{p.why}</div></div>
+        <div className="reason"><AgentMark size={20} /><div>{wish && <b className="good">You asked for {WISHES[wish].short}. </b>}{p.why}</div></div>
         {STORIES[id]?.map((s) => <StoryLine key={s.url} s={s} />)}
         {p.watch && <p className="watch">{p.watch}</p>}
         <div className="row spread"><details><summary>Source</summary>{p.source}</details><Toggle on={on} name={p.name} onClick={() => change(id)} /></div>
@@ -48,7 +48,7 @@ function EatCard({ t, id }: { t: Trip; id: EatId }) {
   return (
     <article className={'place eat ' + (on ? '' : 'off')}><div className="place-body">
       <div className="eat-top"><span className="row-icon"><Icon size={21} /></span><div className="grow"><h2>{e.name}</h2><p className="muted">{e.what} · about {rupees(e.cost)} each</p></div></div>
-      <div className="reason"><AgentMark size={20} /><div>{e.why}</div></div>
+      <div className="reason"><AgentMark size={20} /><div>{t.food.includes('Vegetarian') && /vegetarian/.test(e.why) && <b className="good">Has vegetarian food. </b>}{e.why}</div></div>
       {e.stories.map((s) => <StoryLine key={s.url} s={s} />)}
       {e.watch && <p className="watch">{e.watch}{t.food.length && e.watch.includes('vegetarian') ? '. Some of you need one' : ''}</p>}
       <div className="row spread"><small>{blocked ? `Add ${PLACES[e.near!].name} first` : 'Sample price'}</small><Toggle on={on} name={e.name} disabled={blocked} onClick={() => change(id)} /></div>
@@ -140,7 +140,7 @@ export function RouteStep() {
         {days.map((d, i) => { const pic = d.slots.find((s) => s.place && ['reiek', 'vantawng', 'hmuifang', 'durtlang', 'temple'].includes(s.place))?.place, drive = d.slots.reduce((a, s) => a + (s.place ? PLACES[s.place].driveMins : 0), 0); return (
           <section className="day" key={d.day}>{pic && <Photo name={pic} kind={PLACES[pic].kind} />}<h2>{`Day ${i + 1}`}<span>{d.day}{drive ? `, ${hours(drive)} driving` : ''}</span></h2>
             {d.slots.length === 0 ? <p className="muted">Free. Add something, or keep it slow.</p> : <ol>{d.slots.map((s) => { const id = (s.place ?? s.eat)!; return (
-              <li key={id}><time>{s.time}</time><div className="grow"><b>{s.text}</b><p>{isEat(id) ? s.note : s.note ?? PLACES[id].distance}</p></div><button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => { change(id); setUndo(id) }}><X size={16} /></button></li>) })}</ol>}
+              <li key={id}><time>{s.time}</time><div className="grow"><b>{s.text}</b><p className={s.note?.startsWith('In time') ? 'good' : undefined}>{isEat(id) ? s.note : s.note ?? PLACES[id].distance}</p></div><button className="icon-btn small" aria-label={`Remove ${s.text}`} onClick={() => { change(id); setUndo(id) }}><X size={16} /></button></li>) })}</ol>}
             {i === sunday && <p className="hint">Most shops close on Sunday.</p>}
           </section>) })}
         <button className="btn ghost full" onClick={() => setAdding(true)}><Plus size={17} /> Add a place or restaurant</button>

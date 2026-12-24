@@ -11,7 +11,7 @@ import { Avatar, Delta, Sheet, Thumb } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 const TITLE: Record<Topic, string> = { places: 'Do the days look good?', travel: 'Is everyone fine with this?', stay: 'Is this the right hotel?' }
-const NEXT: Record<Topic, { stage: Trip['stage']; button: string }> = { places: { stage: 'travel', button: 'Finalise the itinerary' }, travel: { stage: 'stay', button: 'Finalise the travel' }, stay: { stage: 'plan', button: 'Finalise the hotel' } }
+const NEXT: Record<Topic, { stage: Trip['stage']; button: string }> = { places: { stage: 'next-travel', button: 'Finalise the itinerary' }, travel: { stage: 'next-stay', button: 'Finalise the travel' }, stay: { stage: 'plan', button: 'Finalise the hotel' } }
 
 /** The part of the trip under review, small enough to read on a phone in one look. */
 function Summary({ t, topic }: { t: Trip; topic: Topic }) {
@@ -25,7 +25,7 @@ function Summary({ t, topic }: { t: Trip; topic: Topic }) {
 function take(t: Trip, i: Idea) {
   const next = withIdea(t, i), over = gapOf(next)
   const about = i.kind === 'ride' ? `${TRAINS[i.item as TrainId].note}.` : i.kind === 'stay' ? `${STAYS[i.item as StayId].check === 'confirmed' ? 'They confirmed the rooms.' : "They haven't confirmed the rooms yet."}` : i.kind === 'eat' ? 'It fits a free gap in your day.' : `${PLACES[i.item as PlaceId].driveMins ? `It adds about ${Math.round(PLACES[i.item as PlaceId].driveMins / 6) / 10} hours of driving.` : 'It adds no driving.'}`
-  return { delta: costs(next).each - costs(t).each, text: `${about}${over ? ` It would put you ${rupees(over)} over budget.` : t.budget ? ' Still within budget.' : ''}` }
+  return { delta: costs(next).each - costs(t).each, text: `${about}${over ? ` It would put you ${rupees(over)} over budget.` : ''}`, fits: !over && t.budget !== null }
 }
 
 const Place = ({ who, t, topic }: { who: Member; t: Trip; topic: Topic }) => {
@@ -49,7 +49,7 @@ export function GroupReview({ topic, openFriend }: { topic: Topic; openFriend: (
       <div className="scroll">
         {r.ideas.map((i) => { const k = take(t, i); return i.state === 'open' ? (
           <section key={i.id} className="idea"><div className="incoming"><Avatar name={i.who} /><p>{i.note}</p></div>
-            <div className="reason"><AgentMark size={20} /><div><b>{nameOf2(i)} <Delta value={k.delta} /></b> {k.text}</div></div>
+            <div className="reason"><AgentMark size={20} /><div><b>{nameOf2(i)} <Delta value={k.delta} /></b> {k.text}{k.fits && <span className="good"> Still within budget.</span>}</div></div>
             <div className="row"><button className="btn ghost" onClick={() => answerIdea(topic, i.id, false)}>Not now</button><button className="btn grow" onClick={() => answerIdea(topic, i.id, true)}>{i.kind === 'ride' || i.kind === 'stay' ? 'Switch to it' : 'Add it'}</button></div></section>
         ) : <p key={i.id} className={'idea-done ' + i.state}><Avatar name={i.who} /><span><b>{nameOf2(i)}</b> {i.state === 'added' ? 'is in the plan now' : 'left out, and Clara told ' + i.who}</span></p> })}
         <section><h2>Your friends</h2><ul className="replies">{friends.map((m) => <Place key={m.id} who={m} t={t} topic={topic} />)}</ul></section>

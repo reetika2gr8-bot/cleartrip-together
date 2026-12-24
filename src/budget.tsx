@@ -39,7 +39,7 @@ export function OverBudget() {
   }
   const card = (id: Way, Icon: typeof Wallet, change: string, result: string, price: number, about = 'About') => (
     <button type="button" role="radio" aria-checked={way === id} className={'option way ' + (way === id ? 'picked' : '')} onClick={() => setWay(id)}>
-      <span className="row-icon"><Icon size={21} /></span><div className="grow"><b>{change}</b><p>{result}</p><p><b>{about} {rupees(price)} each</b></p></div>{way === id && <Check size={20} />}</button>)
+      <span className="row-icon"><Icon size={21} /></span><div className="grow"><b>{change}</b><p>{result}</p><p><b>{about} {rupees(price)} each</b>{price <= budget && <span className="good">, within budget</span>}</p></div>{way === id && <Check size={20} />}</button>)
 
   return (
     <div className="screen">
@@ -64,7 +64,7 @@ export function OverBudget() {
       {places && <Sheet title="Places like Aizawl" onClose={() => setPlaces(false)} footer={<button className="btn" onClick={() => setPlaces(false)}>Back to my options</button>}>
         <div className="stack">{similar.map((x) => { const d = DESTS[x.id], met = x.rows.filter((r) => r.met).map((r) => WISHES[r.wish].short), not = x.rows.filter((r) => !r.met).map((r) => WISHES[r.wish].short); return (
           <article key={x.id} className="option still like"><div className="row"><Thumb name={x.id} /><div className="grow"><b>{d.name}, {d.state}</b><p>{d.line}</p></div></div>
-            <ul className="whys"><li className="pro"><Check size={16} /><span>About {rupees(x.each)} each, within budget</span></li>{met.length > 0 && <li className="pro"><Check size={16} /><span>Has {andList(met)}</span></li>}{not.length > 0 && <li className="con"><X size={16} /><span>No {andList(not)}</span></li>}<li className="con"><X size={16} /><span>{d.journey}, in daylight</span></li></ul></article>) })}</div>
+            <ul className="whys"><li className="pro key"><Check size={16} /><span>About {rupees(x.each)} each, within budget</span></li>{met.length > 0 && <li className="pro"><Check size={16} /><span>Has {andList(met)}</span></li>}{not.length > 0 && <li className="con"><X size={16} /><span>No {andList(not)}</span></li>}<li className="con"><X size={16} /><span>{d.journey}, in daylight</span></li></ul></article>) })}</div>
         <p className="hint">Costs are sample New Year estimates. This demo only has a full plan for Aizawl, so go back to carry on.</p>
       </Sheet>}
     </div>

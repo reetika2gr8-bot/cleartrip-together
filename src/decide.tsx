@@ -5,6 +5,7 @@ import { active, andList, costs, destFit, fitRooms, gapOf, isAir, nightFor, outO
 import type { DateId, DestId, StayId, TrainId, Trip } from './engine/types'
 import { AiPick, Thinking, Top, Worked, useThinking, type Step } from './agent'
 import { agentLog, askFriends, later, log, setTrip, useTrip } from './store'
+import { rideLine, stayLine, wantedRide, wantedStay } from './ready'
 import { Photo, Sheet, StoryLine, Thumb } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
@@ -45,7 +46,7 @@ export function Where() {
         {id === best && <p className="why"><span>Why {d.name}</span>{why}</p>}
         <dl className="facts">
           <div><dt>Getting there</dt><dd><b>{d.journey}</b>{d.journeyNote}</dd></div>
-          <div><dt>Each person</dt><dd><b>About {rupees(f.each)}</b>{f.over ? `${rupees(f.over)} over budget` : t.budget ? 'Within budget' : 'Travel, stay, car and food'}</dd></div>
+          <div><dt>Each person</dt><dd><b>About {rupees(f.each)}</b>{f.over ? `${rupees(f.over)} over budget` : t.budget ? <span className="good">Within budget</span> : 'Travel, stay, car and food'}</dd></div>
           <div><dt>When to go</dt><dd><b>{d.season}</b></dd></div>
         </dl>
         {f.rows.length > 0 && <section><h2>What you asked for</h2><ul className="wish-list">{f.rows.map((r) => <li key={r.wish} className={r.met ? 'met' : ''}>{r.met ? <Check size={17} /> : <X size={17} />}<b>{WISHES[r.wish].label}</b><span>{r.met ? 'Yes' : 'Not here'}</span></li>)}</ul></section>}
@@ -60,8 +61,9 @@ export function Where() {
 
 // ---------- Comparing options ----------
 
-/** One reason for or against, always about this trip. */
-type Why = [good: boolean, text: string]
+/** One reason for or against, always about this trip. `key` marks money saved or a promise kept, which is written in green. */
+type Why = [good: boolean, text: string, key?: boolean]
+const whyClass = ([good, , key]: Why) => (good ? 'pro' : 'con') + (key ? ' key' : '')
 
 /** The same card for journeys and hotels: choose it, read why, or take it out of the comparison. */
 function Choice({ on, best, top, reasons, children, onPick, onRemove, name }: { on: boolean; best: boolean; top: ReactNode; reasons: Why[]; children?: ReactNode; onPick: () => void; onRemove?: () => void; name: string }) {
@@ -69,12 +71,14 @@ function Choice({ on, best, top, reasons, children, onPick, onRemove, name }: { 
     <article className={'choice ' + (on ? 'picked' : '')}>
       <button type="button" role="radio" aria-checked={on} aria-label={name} className="choice-main" onClick={onPick}>
         <span className="choice-tags">{best && <AiPick />}</span>{top}{children}
-        <ul className="whys">{reasons.map(([good, text]) => <li key={text} className={good ? 'pro' : 'con'}>{good ? <Check size={16} /> : <X size={16} />}<span>{text}</span></li>)}</ul>
+        <ul className="whys">{reasons.map((r) => { const [good, text] = r; return <li key={text} className={whyClass(r)}>{good ? <Check size={16} /> : <X size={16} />}<span>{text}</span></li> })}</ul>
       </button>
       <footer><span className={on ? 'chosen' : ''}>{on ? <><Check size={15} /> Chosen</> : 'Tap to choose'}</span>{onRemove && <button className="link" aria-label={`Remove ${name}`} onClick={onRemove}><X size={14} /> Remove</button>}</footer>
     </article>
   )
 }
+
+const TripTotal = ({ t, rooms }: { t: Trip; rooms?: boolean }) => <p className="hint center">{rooms && `${roomText(t.rooms)}. `}{rupees(costs(t).each)} each for the whole trip{t.budget ? gapOf(t) ? <span className="bad-text">, {rupees(gapOf(t))} over budget</span> : <span className="good">, within budget</span> : null}</p>
 
 const Explore = ({ label, onClick }: { label: string; onClick: () => void }) => <button className="btn ghost full" onClick={onClick}><Search size={17} /> {label}</button>
 
@@ -106,6 +110,7 @@ export function Travel() {
   const date = t.date ?? 'ny', days = DATES[date].days
   const whole = (train: TrainId) => ({ ...t, train })
   const [more, setMore] = useState(false)
+  const best = wantedRide(t)
   const extra = TRAINS.alliance.fare - TRAINS.ac3.fare
   const steps: Step[] = [
     ['Looking up flights', `Alliance Air from ${rupees(TRAINS.alliance.fare / 2)} and IndiGo from ${rupees(TRAINS.flight.fare / 2)}, one way`, ['Alliance Air 9I-783', 'IndiGo', 'Guwahati to Lengpui']],
@@ -116,9 +121,9 @@ export function Travel() {
   const { step, ready, seconds, skip } = useThinking('travel', steps.length, 1600)
   const morning = `${{ Fri: 'Friday', Sat: 'Saturday' }[days[1].slice(0, 3)]} morning`
   const reasons = (k: TrainId): Why[] => {
-    const over = gapOf(whole(k)), money: Why[] = over ? [[false, `Puts the whole trip ${rupees(over)} over budget`]] : t.budget ? [[true, 'Whole trip stays within budget']] : []
-    if (k === 'ac3') return [[true, `${rupees(extra)} cheaper than the best flight`], [true, `You sleep on the way and get ${morning} there`], ...money]
-    if (k === 'sleeper') return [[true, 'The cheapest way to go'], [false, 'No AC, and no bedding'], ...money]
+    const over = gapOf(whole(k)), money: Why[] = over ? [[false, `Puts the whole trip ${rupees(over)} over budget`]] : t.budget ? [[true, 'Whole trip stays within budget', true]] : []
+    if (k === 'ac3') return [[true, `${rupees(extra)} cheaper than the best flight`, true], [true, `You sleep on the way and get ${morning} there`], ...money]
+    if (k === 'sleeper') return [[true, 'The cheapest way to go', true], [false, 'No AC, and no bedding'], ...money]
     if (k === 'ac2') return [[true, 'Wider berths, with curtains'], [false, `${rupees(TRAINS.ac2.fare - TRAINS.ac3.fare)} more than AC 3 Tier`], ...money]
     if (k === 'alliance') return [[true, 'Cheapest flight, and only 1 hr 10 min'], [false, `You miss ${morning}`], ...money]
     return [[true, 'Leaves a little later in the day'], [false, `${rupees(TRAINS.flight.fare - TRAINS.alliance.fare)} more than Alliance Air`], ...money]
@@ -127,16 +132,16 @@ export function Travel() {
   const remove = (k: TrainId) => setTrip((x) => { const rides = x.rides.filter((r) => r !== k); return { ...x, rides, train: x.train === k ? rides[0] : x.train, reviews: { ...x.reviews, travel: x.train === k ? undefined : x.reviews.travel } } })
   return (
     <div className="screen">
-      <Top title="Fly or take the train?" onBack={() => go('ask-places')} agent={ready ? ['needs', `I'd take the night train`] : undefined} />
+      <Top title="Fly or take the train?" onBack={() => go('next-travel')} agent={ready ? ['needs', rideLine(best)] : undefined} />
       {!ready ? <div className="scroll"><Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /><div className="skeletons" aria-hidden="true"><i /></div></div> : <div className="scroll">
-        <p className="big-line">The night train saves <b>{rupees(extra)} each</b>, and you're there <b>by morning</b>.</p>
+        <p className="big-line">{best === 'alliance' ? <>Flying takes <b>1 hr 10 min</b>. It costs {rupees(extra)} each more than the night train.</> : best === 'sleeper' ? <>Sleeper saves another <b>{rupees(TRAINS.ac3.fare - TRAINS.sleeper.fare)} each</b>, if you can do without AC.</> : <>The night train saves <b>{rupees(extra)} each</b>, and you're there <b>by morning</b>.</>}</p>
         <div className="stack" role="radiogroup" aria-label="How to get there">{t.rides.map((k) =>
-          <Choice key={k} name={`${TRAINS[k].trip}, ${TRAINS[k].name}`} on={t.train === k} best={k === 'ac3'} top={head(k)} reasons={reasons(k)} onPick={() => pickRide(k)} onRemove={t.rides.length > 1 ? () => remove(k) : undefined}><Ticket id={k} date={date} /></Choice>)}</div>
+          <Choice key={k} name={`${TRAINS[k].trip}, ${TRAINS[k].name}`} on={t.train === k} best={k === best} top={head(k)} reasons={reasons(k)} onPick={() => pickRide(k)} onRemove={t.rides.length > 1 ? () => remove(k) : undefined}><Ticket id={k} date={date} /></Choice>)}</div>
         <Explore label="Explore more flights and trains" onClick={() => setMore(true)} />
         <Worked steps={steps} seconds={t.thought.travel} />
         <p className="hint">Prices are per person, both ways. Flights are twice the starting fare on <a href={FLIGHT_SOURCE} target="_blank" rel="noreferrer">Cleartrip's route page</a>. Train fares and the flight home time are samples.</p>
       </div>}
-      {ready && <div className="dock"><button className="btn" onClick={() => askFriends('travel')}><Users size={17} /> {t.reviews.travel ? 'Back to the review' : 'Ask friends to review'}</button><p className="hint center">{rupees(costs(t).each)} each for the whole trip</p></div>}
+      {ready && <div className="dock"><button className="btn" onClick={() => askFriends('travel')}><Users size={17} /> {t.reviews.travel ? 'Back to the review' : 'Ask friends to review'}</button><TripTotal t={t} /></div>}
       {more && <Sheet title="More ways to get there" onClose={() => setMore(false)} footer={<button className="btn" onClick={() => setMore(false)}>Done</button>}>
         <div className="stack">{(Object.keys(TRAINS) as TrainId[]).filter((k) => !t.rides.includes(k)).map((k) => <div key={k} className="option trip still">{head(k)}<Ticket id={k} date={date} /><div className="row spread"><small>{reasons(k)[1][1]}</small><button className="keep" aria-label={`Add ${TRAINS[k].name}`} onClick={() => setTrip((x) => ({ ...x, rides: [...x.rides, k] }))}><Plus size={15} /> Add</button></div></div>)}</div>
         {t.rides.length === Object.keys(TRAINS).length && <p>You're already comparing everything I found.</p>}
@@ -162,6 +167,8 @@ export function StayStep() {
   const n = active(t).length, ids = Object.keys(STAYS) as StayId[]
   const at = (id: StayId): Trip => ({ ...t, stay: id, rooms: fitRooms(id, n) ?? t.rooms })
   const nightly = (id: StayId) => { const r = at(id).rooms; return nightFor(t, id, r) / n }
+  const pickOf = wantedStay(t)
+  // Clara always asks the ridge homestay, and compares the others with it.
   const best: StayId = 'hillcrest'
   const steps: Step[] = [
     ['Finding hotels with room for all of you', `${ids.length} have space for ${n} on your dates`, ids.map((i) => STAYS[i].name)],
@@ -172,12 +179,12 @@ export function StayStep() {
   useEffect(() => { if (ready) agentLog(`asked ${STAYS[best].name} ${stayAnswers(t, best).length} questions`) }, [ready]) // the first answer is the one to log
   const reasons = (id: StayId): Why[] => {
     const over = gapOf(at(id)), s = STAYS[id], extra = Math.round(nightly(id) - nightly(best))
-    const sure: Why = stayStatus(t, id).check === 'confirmed' ? [true, 'They confirmed your rooms'] : [false, s.bookable ? 'Listed, but no reply about rooms yet' : "Nobody picked up, and it can't be booked here"]
+    const sure: Why = stayStatus(t, id).check === 'confirmed' ? [true, 'They confirmed your rooms', true] : [false, s.bookable ? 'Listed, but no reply about rooms yet' : "Nobody picked up, and it can't be booked here"]
     const money: Why[] = over ? [[false, `Puts the whole trip ${rupees(over)} over budget`]] : []
-    if (id === 'hillcrest') return [[true, 'On the ridge, so sunrise and stars need no drive'], sure, [true, 'The cheapest you can book here'], ...money]
+    if (id === 'hillcrest') return [[true, 'On the ridge, so sunrise and stars need no drive'], sure, [true, 'The cheapest you can book here', true], ...money]
     if (id === 'tlangview') return [[true, 'In the centre, close to restaurants'], [false, `${rupees(extra)} more a night each, and a drive for sunrise`], sure, ...money]
     if (id === 'skyline') return [[true, 'Room heaters, for cold nights'], [false, `${rupees(extra)} more a night each`], sure, ...money]
-    return [[true, 'The lowest price'], sure]
+    return [[true, 'The lowest price', true], sure]
   }
   const pick = (id: StayId) => setTrip((x) => {
     if (x.stay === id) return x
@@ -194,20 +201,20 @@ export function StayStep() {
   }
   return (
     <div className="screen">
-      <Top title="Where will you stay?" onBack={() => go('ask-travel')} agent={ready ? ['needs', `I'd pick ${STAYS[best].name}`] : undefined} />
+      <Top title="Where will you stay?" onBack={() => go('next-stay')} agent={ready ? ['needs', stayLine(pickOf)] : undefined} />
       {!ready ? <div className="scroll"><Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /><div className="skeletons" aria-hidden="true"><i /></div></div> : <div className="scroll">
-        <p className="big-line">On the ridge, you wake up to <b>sunrise</b> and see <b>stars</b> without driving.</p>
+        <p className="big-line">{pickOf === 'tlangview' ? <>In the centre, you're <b>close to restaurants</b>.</> : pickOf === 'skyline' ? <>These rooms have <b>heaters</b> for cold nights.</> : <>On the ridge, you wake up to <b>sunrise</b> and see <b>stars</b> without driving.</>}</p>
         <div className="stack" role="radiogroup" aria-label="Where to stay">{t.stays.map((id) =>
-          <Choice key={id} name={STAYS[id].name} on={t.stay === id} best={id === best} top={head(id)} reasons={reasons(id)} onPick={() => pick(id)} onRemove={t.stays.length > 1 ? () => remove(id) : undefined} />)}</div>
+          <Choice key={id} name={STAYS[id].name} on={t.stay === id} best={id === pickOf} top={head(id)} reasons={reasons(id)} onPick={() => pick(id)} onRemove={t.stays.length > 1 ? () => remove(id) : undefined} />)}</div>
         <button className="link wide" onClick={() => setAsked(t.stay)}>See what I asked {STAYS[t.stay].name}</button>
         <Explore label="Explore more hotels" onClick={() => setMore(true)} />
         <Worked steps={steps} seconds={t.thought.stay} />
         <p className="hint">The hotels, prices and answers here are samples. No hotel was contacted.</p>
       </div>}
-      {ready && <div className="dock"><button className="btn" onClick={send}><Users size={17} /> {t.reviews.stay ? 'Back to the review' : 'Ask friends to review'}</button><p className="hint center">{roomText(t.rooms)}. {rupees(costs(t).each)} each for the whole trip</p></div>}
+      {ready && <div className="dock"><button className="btn" onClick={send}><Users size={17} /> {t.reviews.stay ? 'Back to the review' : 'Ask friends to review'}</button><TripTotal t={t} rooms /></div>}
       {asked && <Sheet title={`What I asked ${STAYS[asked].name}`} onClose={() => setAsked(null)}><StayAnswers t={t} id={asked} /><p className="hint">Simulated answers. No hotel was contacted.</p></Sheet>}
       {more && <Sheet title="More hotels" onClose={() => setMore(false)} footer={<button className="btn" onClick={() => setMore(false)}>Done</button>}>
-        <div className="stack">{ids.filter((id) => !t.stays.includes(id)).map((id) => <div key={id} className="option trip still">{head(id)}<ul className="whys">{reasons(id).map(([g, x]) => <li key={x} className={g ? 'pro' : 'con'}>{g ? <Check size={16} /> : <X size={16} />}<span>{x}</span></li>)}</ul>
+        <div className="stack">{ids.filter((id) => !t.stays.includes(id)).map((id) => <div key={id} className="option trip still">{head(id)}<ul className="whys">{reasons(id).map((r) => { const [g, x] = r; return <li key={x} className={whyClass(r)}>{g ? <Check size={16} /> : <X size={16} />}<span>{x}</span></li> })}</ul>
           <div className="row spread"><small>{STAYS[id].bookable ? 'Sample hotel' : "Can't be booked on Cleartrip"}</small><button className="keep" disabled={!STAYS[id].bookable} aria-label={`Add ${STAYS[id].name}`} onClick={() => setTrip((x) => ({ ...x, stays: [...x.stays, id] }))}><Plus size={15} /> Add</button></div></div>)}</div>
       </Sheet>}
     </div>

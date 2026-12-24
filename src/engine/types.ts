@@ -8,7 +8,7 @@ export type DestId = 'aizawl' | 'nongjrong' | 'haflong'
 export type Wish = 'views' | 'stars' | 'trek' | 'falls' | 'culture'
 export type DateId = 'ny' | 'jan' | 'feb'
 export type Piece = 'stay' | 'car' | 'train' | PlaceId
-export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'budget' | 'places' | 'route' | 'ask-places' | 'travel' | 'ask-travel' | 'stay' | 'ask-stay' | 'plan' | 'dropout' | 'review' | 'booked'
+export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'budget' | 'places' | 'route' | 'ask-places' | 'next-travel' | 'travel' | 'ask-travel' | 'next-stay' | 'stay' | 'ask-stay' | 'plan' | 'dropout' | 'review' | 'booked'
 
 /** The three points where friends look before anything is settled. */
 export type Topic = 'places' | 'travel' | 'stay'
@@ -74,6 +74,8 @@ export interface Trip {
   stays: StayId[]
   /** What friends said at each review. A missing topic has not been sent yet. */
   reviews: Partial<Record<Topic, { ok: string[]; ideas: Idea[] }>>
+  /** What someone asked Clara to look for before the journeys and the hotels. */
+  seek?: { travel?: string; stay?: string }
   /** How many seconds Clara worked on each step. A step with a time is not run again. */
   thought: Record<string, number>
   planName: string
