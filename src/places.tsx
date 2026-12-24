@@ -5,7 +5,8 @@ import { active, costs, itinerary, nameOf, rupees, suggest, toggle } from './eng
 import type { EatId, PlaceId, Trip, Wish } from './engine/types'
 import { AgentMark, Thinking, Top, Worked, useThinking, type Step } from './agent'
 import { agentLog, askFriends, log, setTrip, useTrip } from './store'
-import { MapSketch, Photo, Sheet, StoryLine, Thumb } from './ui'
+import { Photo, Sheet, StoryLine, Thumb } from './ui'
+import { TripMap } from './map'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 
@@ -143,7 +144,7 @@ export function RouteStep() {
             {i === sunday && <p className="hint">Most shops close on Sunday.</p>}
           </section>) })}
         <button className="btn ghost full" onClick={() => setAdding(true)}><Plus size={17} /> Add a place or restaurant</button>
-        <MapSketch places={t.places} />
+        <TripMap places={t.places} />
         <p className="hint">So far about {rupees(costs(t).each)} each, if you take the night train and Clara's hotel pick. You choose both next.</p>
       </div>}
       {undo && <div className="toast undo" role="status">Removed {nameOf(undo)} <button onClick={() => { change(undo); setUndo(null) }}>Undo</button></div>}

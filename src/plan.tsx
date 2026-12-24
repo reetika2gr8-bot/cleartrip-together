@@ -7,7 +7,8 @@ import { AgentMark, AgentStrip, Worked, planSteps, useSteps } from './agent'
 import { ask, type Answer } from './engine/intent'
 import type { EatId, Member, Piece, PlaceId, Proposal, StayId, TrainId, Trip } from './engine/types'
 import { commit, getTrip, log, patchMember, setTrip, useTrip } from './store'
-import { Avatar, Delta, FeedWho, MapSketch, Money, Photo, Sheet, Thumb, photoOf } from './ui'
+import { Avatar, Delta, FeedWho, Money, Photo, Sheet, Thumb, photoOf } from './ui'
+import { TripMap } from './map'
 
 type Tab = 'plan' | 'costs' | 'friends' | 'updates'
 
@@ -106,7 +107,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
               <LockBtn p="stay" name="stay" />{canEdit && <button className="link" onClick={() => setSheet('stay')}>Swap</button>}</div>
             <div className={'piece ' + (fresh.has('car') ? 'fresh' : '')}><Car size={22} /><div className="grow"><b>{CARS[t.car].name} with driver</b><p>Arranged on arrival · about {driveHours(t)} hours of driving</p></div><LockBtn p="car" name="car" /></div>
           </section>
-          <MapSketch places={t.places} />
+          <TripMap places={t.places} stay={t.stay} />
           {itinerary(t).map((d) => { const pic = DAY_PIC.find((p) => d.slots.some((s) => s.place === p)); return (
             <section className="day" key={d.day}>{pic && <Photo name={pic} kind={PLACES[pic].kind} />}<h2>{d.title}<span>{d.day}</span></h2>
               <ol>{d.slots.map((s) => (

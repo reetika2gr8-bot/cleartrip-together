@@ -34,3 +34,7 @@ Photos: replace `src/photos/<name>.jpg` (for example `reiek.jpg`) with your own,
 ## Limits
 
 Three destinations to compare, but a full plan only for Guwahati to Aizawl, two sets of dates and groups of 4 to 8. Weather, road conditions and Sunday access to places are not checked.
+
+## Map
+
+The map in `src/map` is a picture drawn from open data: roads, rivers and place positions from Overture Maps (December 2026 release, © OpenStreetMap contributors), and hills from the Terrain Tiles open dataset on AWS. Routes follow the roads. Reiek's pin is the highest point beside Reiek village. Hotel pins are samples, because the hotels are made up.

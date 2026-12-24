@@ -3,7 +3,6 @@ import { ExternalLink, X } from 'lucide-react'
 import { AgentMark } from './agent'
 import { creditFor, type Place, type Story } from './engine/data'
 import { rupees } from './engine/engine'
-import type { PlaceId } from './engine/types'
 
 const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -123,27 +122,3 @@ export const StoryLine = ({ s }: { s: Story }) => (
   <a className="story" href={s.url} target="_blank" rel="noreferrer"><span>{s.text}</span><small><b>{s.who}</b>, {s.when}. Read it on {s.site} <ExternalLink size={12} /></small></a>
 )
 
-/** Directions only. Labelled as a sketch because distances are not to scale. */
-export function MapSketch({ places }: { places: PlaceId[] }) {
-  const on = (p: PlaceId) => places.includes(p)
-  const stop = (x: number, y: number, label: string, anchor: 'start' | 'end' | 'middle', show: boolean, dy = 4) => (
-    <g opacity={show ? 1 : 0.35} className="fade"><circle cx={x} cy={y} r="6" fill={show ? '#1b1b1b' : '#fff'} stroke="#1b1b1b" strokeWidth="1.500" /><text x={anchor === 'middle' ? x : x + (anchor === 'start' ? 12 : -12)} y={y + dy} textAnchor={anchor}>{label}</text></g>
-  )
-  return (
-    <figure className="map">
-      <svg viewBox="0 0 340 176" role="img" aria-label="Sketch of directions: Reiek is west of Aizawl, Hmuifang and Vantawng Falls are south.">
-        <path d="M0 150 C70 120 90 60 160 52 S290 30 340 8 V176 H0Z" fill="#E4F0EA" />
-        <g fill="none" strokeWidth="3" strokeLinecap="round">
-          <path className="fade" d="M196 52 C158 40 130 64 92 62" stroke={on('reiek') ? '#FF501B' : '#C9D3DA'} strokeDasharray={on('reiek') ? undefined : '3 7'} />
-          <path className="fade" d="M196 52 C210 76 188 88 200 108" stroke={on('hmuifang') || on('vantawng') ? '#FF501B' : '#C9D3DA'} strokeDasharray={on('hmuifang') || on('vantawng') ? undefined : '3 7'} />
-          <path className="fade" d="M200 108 C214 126 200 138 214 152" stroke={on('vantawng') ? '#FF501B' : '#C9D3DA'} strokeDasharray={on('vantawng') ? undefined : '3 7'} />
-        </g>
-        {stop(92, 62, 'Reiek', 'middle', on('reiek'), 23)}
-        {stop(200, 108, 'Hmuifang', 'start', on('hmuifang'))}
-        {stop(214, 152, 'Vantawng Falls', 'start', on('vantawng'))}
-        <circle cx="196" cy="52" r="9" fill="#FF501B" stroke="#fff" strokeWidth="3" /><text x="212" y="50" className="strong">Aizawl, your stay</text>
-      </svg>
-      <figcaption>Sketch of directions, not to scale</figcaption>
-    </figure>
-  )
-}
