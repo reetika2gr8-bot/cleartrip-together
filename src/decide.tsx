@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Check, ChevronRight, CircleAlert, CircleHelp, Plane, TrainFront, X } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, CircleHelp, Moon, Plane, TrainFront, X } from 'lucide-react'
 import { DATES, DESTS, FLIGHT_SOURCE, STAYS, TRAINS, WISHES } from './engine/data'
 import { active, andList, costs, destFit, fitRooms, gapOf, planFor, rupees, stayAnswers, stayStatus, swapStay, type Reply } from './engine/engine'
 import type { DestId, StayId, TrainId, Trip } from './engine/types'
@@ -62,22 +62,22 @@ export function Where() {
 
 // ---------- Flight or train ----------
 
-// Hours from Thursday noon to Monday noon.
-const SPAN = 96
-const JOURNEY: Record<'train' | 'flight', { out: [number, number]; back: [number, number] }> = {
-  train: { out: [7, 20.5], back: [79, 92.5] },
-  flight: { out: [24.3, 25.5], back: [74.2, 75.4] },
+// Days count from the evening before the trip: 0 is Thursday for the February dates.
+type Leg = [day: number, time: string]
+const LEGS: Record<'train' | 'flight', { leave: Leg; arrive: Leg; home: Leg }> = {
+  train: { leave: [0, '7:00 pm'], arrive: [1, '8:30 am'], home: [4, '8:30 am'] },
+  flight: { leave: [1, '12:20 pm'], arrive: [1, '1:30 pm'], home: [3, '3:20 pm'] },
 }
-const thereFor = (k: 'train' | 'flight') => Math.round(JOURNEY[k].back[0] - JOURNEY[k].out[1])
-const pct = (h: number) => `${(h / SPAN) * 100}%`
 
-function TimeBar({ k }: { k: 'train' | 'flight' }) {
-  const j = JOURNEY[k]
-  return <div className={'time-bar ' + k} role="img" aria-label={`${thereFor(k)} hours in Aizawl`}>
-    <i className="move" style={{ left: pct(j.out[0]), width: pct(j.out[1] - j.out[0]) }} />
-    <b style={{ left: pct(j.out[1]), width: pct(j.back[0] - j.out[1]) }}>{thereFor(k)} hours there</b>
-    <i className="move" style={{ left: pct(j.back[0]), width: pct(j.back[1] - j.back[0]) }} />
-  </div>
+/** A journey the way a ticket shows it: when you leave, when you arrive, and what happens in between. */
+function Ticket({ k, days }: { k: 'train' | 'flight'; days: string[] }) {
+  const { leave, arrive, home } = LEGS[k], day = (d: number) => days[d].slice(0, 3)
+  return <>
+    <span className="ticket"><span><small>{day(leave[0])}</small><b>{leave[1]}</b><small>Guwahati</small></span>
+      <span className="ride"><i />{k === 'train' ? <><Moon size={14} fill="currentColor" /> Overnight</> : '1 hr 10 min'}<i /></span>
+      <span><small>{day(arrive[0])}</small><b>{arrive[1]}</b><small>Aizawl</small></span></span>
+    <span className="ticket-back">Back home {day(home[0])}, {home[1]}</span>
+  </>
 }
 
 export function Travel() {
@@ -90,25 +90,28 @@ export function Travel() {
     ['Looking up flights', `One direct flight a day, from ${rupees(TRAINS.flight.fare / 2)} one way`],
     ['Looking up trains', `Overnight both ways, ${rupees(TRAINS.ac3.fare)} return in AC 3 Tier`],
     ['Adding each to the whole trip', `${rupees(costs(fly).each)} each by air, ${rupees(costs(rail).each)} by train`],
-    ['Counting hours in Aizawl', `${thereFor('flight')} hours by air, ${thereFor('train')} by train`],
+    ['Checking when you arrive', `${LEGS.train.arrive[1]} by train, ${LEGS.flight.arrive[1]} by air`],
   ]
   const [seen] = useState(t.travelSeen === true)
   const step = useSteps(steps.length, 600, seen)
   const ready = step >= steps.length
   const [pick, setPick] = useState<TrainId>(t.train)
+  const morning = `${{ Fri: 'Friday', Sat: 'Saturday' }[days[1].slice(0, 3)]} morning`
   const over = gapOf(fly), chosen = whole(pick)
   const choose = () => setTrip((x) => log({ ...x, train: pick, travelSeen: true, stage: 'places' }, 'Aarav', pick === 'flight' ? 'chose to fly' : `chose the night train, ${TRAINS[pick].name}`))
   return (
     <div className="screen">
       <Top title="Fly or take the train?" onBack={() => go(t.wants.where.length === 1 && t.wants.where[0] === t.destination ? 'chat' : 'where')} agent={ready ? ['needs', `I'd take the night train`] : ['working', steps[step][0], step / steps.length]} />
       {!ready ? <div className="scroll"><Trail steps={steps} step={step} /></div> : <div className="scroll">
-        <p className="big-line">The train costs <b>{rupees(extra)} less</b> each, and gives you <b>{thereFor('train') - thereFor('flight')} more hours</b> in Aizawl.</p>
-        <figure className="times"><div className="time-days" aria-hidden="true">{days.map((d, i) => <span key={d} style={{ left: pct(Math.max(0, i * 24 - 12)) }}>{d.slice(0, 3)}</span>)}</div>
-          <p><TrainFront size={17} /> Night train</p><TimeBar k="train" /><p><Plane size={17} /> Flight</p><TimeBar k="flight" />
-          <figcaption><i /> Travelling. By train that's while you sleep.</figcaption></figure>
-        <div className="stack" role="radiogroup" aria-label="How to get there">{(['ac3', 'sleeper', 'flight'] as TrainId[]).map((k) => { const g = gapOf(whole(k)); return (
-          <button key={k} role="radio" aria-checked={pick === k} className={'option ' + (pick === k ? 'picked' : '')} onClick={() => setPick(k)}><div className="grow">{k === 'ac3' && <AiPick />}<b>{TRAINS[k].trip === 'Flight' ? 'Direct flight' : `Night train, ${TRAINS[k].name}`}</b><p>{TRAINS[k].note}</p>{g > 0 && <p className="err">Whole trip goes {rupees(g)} over budget</p>}</div><div className="right"><b className="fare">{rupees(TRAINS[k].fare)}</b></div></button>) })}</div>
-        <p className="hint">Return prices for one person. The flight price is a starting fare from <a href={FLIGHT_SOURCE} target="_blank" rel="noreferrer">Cleartrip's route page</a>. Train fares and the flight home time are samples.</p>
+        <p className="big-line">The night train saves <b>{rupees(extra)} each</b>, and you're there <b>by morning</b>.</p>
+        <div className="stack" role="radiogroup" aria-label="How to get there">{(['ac3', 'flight', 'sleeper'] as TrainId[]).map((k) => { const g = gapOf(whole(k)), air = k === 'flight'; return (
+          <button key={k} role="radio" aria-checked={pick === k} className={'option trip ' + (pick === k ? 'picked' : '')} onClick={() => setPick(k)}>
+            {k === 'ac3' && <AiPick />}
+            <span className="trip-top">{air ? <Plane size={20} /> : <TrainFront size={20} />}<b className="grow">{air ? 'Flight' : k === 'ac3' ? `Night train, ${TRAINS.ac3.name}` : `Same train, ${TRAINS.sleeper.name}`}</b><b className="fare">{rupees(TRAINS[k].fare)}</b></span>
+            {k !== 'sleeper' && <Ticket k={air ? 'flight' : 'train'} days={days} />}
+            {k === 'ac3' ? <span className="ok-text"><Check size={16} /> You get {morning} in Aizawl</span> : air ? <><span className="err"><X size={16} /> You miss {morning}</span>{g > 0 && <span className="err"><X size={16} /> Whole trip goes {rupees(g)} over budget</span>}</> : <span className="muted">{TRAINS[k].note}</span>}
+          </button>) })}</div>
+        <p className="hint">Prices are per person, both ways. The flight price is a starting fare from <a href={FLIGHT_SOURCE} target="_blank" rel="noreferrer">Cleartrip's route page</a>. Train fares and the flight home time are samples.</p>
         {pick === 'flight' && over > 0 && <p className="note bad"><CircleAlert size={17} /> You can still fly. The whole trip would come to about {rupees(costs(chosen).each)} each.</p>}
         <Worked steps={steps} title="How I compared them" />
       </div>}
