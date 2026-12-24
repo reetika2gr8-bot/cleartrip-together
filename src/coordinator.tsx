@@ -372,7 +372,7 @@ function DropOut({ id }: { id: string }) {
   return (
     <div className="screen">
       <Top title={`${m.name} can't make it`} onBack={() => setTrip((x) => ({ ...x, stage: 'plan', dropoutDone: true }))}
-        agent={ready ? ['needs', p.gap ? 'Nothing fits the budget. See the closest' : 'I found a fix. Nothing changes until you say so'] : ['working', steps[step][0], step / steps.length]} />
+        agent={ready ? ['needs', p.gap ? 'Nothing fits the budget. See the closest' : 'I found a fix. Shall I use it?'] : ['working', steps[step][0], step / steps.length]} />
       <div className="scroll">
         <div className="incoming"><Avatar name={m.name} /><p>“So sorry, my leave got cancelled. You all go ahead!”<small>Sample message. Nothing is booked yet, so there's no cancellation fee.</small></p></div>
         {!ready ? <Trail steps={steps} step={step} /> : <>
