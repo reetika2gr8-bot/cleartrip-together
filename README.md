@@ -7,6 +7,7 @@ A design concept for the Razorpay Design Builder assignment: Clara, an AI travel
 You are Aarav, who plans the trip. A friend's phone appears next to yours once you share it. On a phone, switch between them at the top.
 
 1. Aarav: **Plan a trip with Clara**, then **Plan your trip with Clara**. Tap in the details, type them, say them, or use the example. The budget is a range that moves in steps of ₹5,000.
+   The example is for New Year weekend, when nothing in Aizawl fits ₹10,000. Clara says why and offers three ways on: a higher budget, a similar place, or a cheaper weekend. The New Year price rises are samples (`PEAK` in `data.ts`).
 2. Watch Clara think, then choose **places and restaurants**. Each has a reason, and most link to a traveller who wrote about it. Add or remove any, and see how much fits in three days.
 3. Look at the **itinerary**, then ask friends to review it. They can say it looks good or suggest a change, and Aarav decides.
 4. Do the same for the **flight or train**, and then the **hotel**.
@@ -21,7 +22,7 @@ You are Aarav, who plans the trip. A friend's phone appears next to yours once y
 - `src/engine/intent.ts`: reads typed requests with rules. There is no language model.
 - `src/engine/data.ts`: the sample dataset, with sources for the facts that have one.
 - `src/store.ts`: one shared trip, saved in the browser and synced between tabs of the same browser. There is no server, so it does not sync between devices.
-- `src/coordinator.tsx`, `src/places.tsx`, `src/decide.tsx`, `src/review.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
+- `src/coordinator.tsx`, `src/budget.tsx`, `src/places.tsx`, `src/decide.tsx`, `src/review.tsx`, `src/plan.tsx`, `src/friend.tsx`: the screens.
 - `src/voice.tsx`: speech, using the browser's own recognition where there is one, or a labelled sample.
 
 Photos: replace `src/photos/<name>.jpg` (for example `reiek.jpg`) with your own, then change its credit in `CREDITS` in `src/engine/data.ts`. Pictures marked "AI image" were made with Figma AI. The temple photo is by Amishjnu (CC0, Wikimedia Commons).

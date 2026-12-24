@@ -6,9 +6,9 @@ export type CarId = 'hatch' | 'mid' | 'suv' | 'two'
 export type TrainId = 'ac3' | 'sleeper' | 'ac2' | 'alliance' | 'flight'
 export type DestId = 'aizawl' | 'nongjrong' | 'haflong'
 export type Wish = 'views' | 'stars' | 'trek' | 'falls' | 'culture'
-export type DateId = 'jan' | 'feb'
+export type DateId = 'ny' | 'jan' | 'feb'
 export type Piece = 'stay' | 'car' | 'train' | PlaceId
-export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'places' | 'route' | 'ask-places' | 'travel' | 'ask-travel' | 'stay' | 'ask-stay' | 'plan' | 'dropout' | 'review' | 'booked'
+export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'budget' | 'places' | 'route' | 'ask-places' | 'travel' | 'ask-travel' | 'stay' | 'ask-stay' | 'plan' | 'dropout' | 'review' | 'booked'
 
 /** The three points where friends look before anything is settled. */
 export type Topic = 'places' | 'travel' | 'stay'

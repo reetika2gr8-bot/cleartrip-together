@@ -50,20 +50,23 @@ function WherePicker({ value, save, onClose }: { value: Basics['where']; save: (
   </Sheet>
 }
 
-const MONTHS: { id: DateId; name: string; /** Blank cells before the 1st, weeks starting on Monday. */ blanks: number; days: number; from: number }[] = [
-  { id: 'jan', name: 'January 2027', blanks: 4, days: 31, from: 23 },
-  { id: 'feb', name: 'February 2027', blanks: 0, days: 28, from: 5 },
+const MONTHS: { name: string; /** Blank cells before the 1st, weeks starting on Monday. */ blanks: number; days: number; trips: [id: DateId, from: number][] }[] = [
+  { name: 'January 2027', blanks: 4, days: 31, trips: [['ny', 1], ['jan', 23]] },
+  { name: 'February 2027', blanks: 0, days: 28, trips: [['feb', 5]] },
 ]
+const TRIPS = MONTHS.flatMap((m) => m.trips.map(([id]) => id))
 
 function DatePicker({ value, save, onClose }: { value: Basics['date']; save: (v: DateId) => void; onClose: () => void }) {
   const [v, setV] = useState(value)
   return <Sheet title="When do you want to go?" onClose={onClose} footer={<button className="btn" disabled={!v} onClick={() => v && save(v)}>{v ? `Use ${DATES[v].label}` : 'Pick your dates'}</button>}>
-    <p className="hint">This demo only has prices for two trips, three days each.</p>
-    <div className="chips">{MONTHS.map((m) => <button type="button" key={m.id} className={'chip ' + (v === m.id ? 'on' : '')} aria-pressed={v === m.id} onClick={() => setV(m.id)}>{DATES[m.id].label}</button>)}</div>
-    {MONTHS.map((m) => <section key={m.id} className="month"><h3>{m.name}</h3>
+    <p className="hint">This demo only has prices for three trips, three days each.</p>
+    <div className="chips">{TRIPS.map((id) => <button type="button" key={id} className={'chip ' + (v === id ? 'on' : '')} aria-pressed={v === id} onClick={() => setV(id)}>{DATES[id].label}{id === 'ny' ? ', New Year' : ''}</button>)}</div>
+    {MONTHS.map((m) => <section key={m.name} className="month"><h3>{m.name}</h3>
       <div className="cal">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <small key={i} aria-hidden="true">{d}</small>)}
-        {Array.from({ length: m.days }, (_, i) => i + 1).map((n) => { const open = n >= m.from && n < m.from + 3, on = open && v === m.id, style = n === 1 ? { gridColumnStart: m.blanks + 1 } : undefined
-          return open ? <button type="button" key={n} style={style} className={'open' + (on ? ' on' : '') + (n === m.from ? ' first' : '') + (n === m.from + 2 ? ' last' : '')} aria-pressed={on} aria-label={`${n} ${m.name}, part of ${DATES[m.id].label}`} onClick={() => setV(m.id)}>{n}</button> : <i key={n} style={style}>{n}</i> })}</div></section>)}
+        {Array.from({ length: m.days }, (_, i) => i + 1).map((n) => { const trip = m.trips.find(([, from]) => n >= from && n < from + 3), style = n === 1 ? { gridColumnStart: m.blanks + 1 } : undefined
+          if (!trip) return <i key={n} style={style}>{n}</i>
+          const [id, from] = trip, on = v === id
+          return <button type="button" key={n} style={style} className={'open' + (on ? ' on' : '') + (n === from ? ' first' : '') + (n === from + 2 ? ' last' : '')} aria-pressed={on} aria-label={`${n} ${m.name}, part of ${DATES[id].label}`} onClick={() => setV(id)}>{n}</button> })}</div></section>)}
   </Sheet>
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { active, destFit, itinerary, lostWishes, stayAnswers, stayStatus, wishMet, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, suggest, swapTrain, toggle, togglePlace, without, isAir } from './engine'
+import { active, destFit, itinerary, lostWishes, outOfReach, stayAnswers, stayStatus, wishMet, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, suggest, swapTrain, toggle, togglePlace, without, isAir } from './engine'
 import type { EatId, Trip } from './types'
 import { ask, phrases, sentence, toRange, understand } from './intent'
 import { EATS, STARTER } from './data'
@@ -75,7 +75,7 @@ describe('rules', () => {
     }
   })
   it('resizes rooms and car when the group size is corrected before planning', () => {
-    const t = planFor({ ...newTrip(6), members: makeMembers(5) })
+    const t = planFor({ ...newTrip(6), date: 'feb', members: makeMembers(5) })
     expect(costs(t).each).toBe(9100)
   })
   it('keeps both changes when two people edit at once', () => {
@@ -94,7 +94,7 @@ describe('rules', () => {
 
 describe('understanding text', () => {
   it('reads the starter prompt', () => {
-    expect(understand(STARTER)).toMatchObject({ size: 6, date: 'feb', from: 5000, limit: 10000, named: ['aizawl'], been: [], wishes: ['views', 'stars'], food: ['Vegetarian'], origin: 'Guwahati', pace: 'relaxed', small: false })
+    expect(understand(STARTER)).toMatchObject({ size: 6, date: 'ny', from: 5000, limit: 10000, named: ['aizawl'], been: [], wishes: ['views', 'stars'], food: ['Vegetarian'], origin: 'Guwahati', pace: 'relaxed', small: false })
   })
   it('notices trips too small for the demo plan', () => {
     for (const x of ['a solo trip to Aizawl', 'two of us, 3 days', 'with my wife to Aizawl']) expect(understand(x).small).toBe(true)
@@ -132,7 +132,7 @@ describe('what the agent shows of its work', () => {
   it('marks only the words it used and keeps the message intact', () => {
     const p = phrases(STARTER)
     expect(p.map((x) => x.text).join('')).toBe(STARTER)
-    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', '5–7 February', '₹5,000 to ₹10,000', 'to Aizawl', 'from Guwahati', 'sunsets', 'stars', 'not long drives', 'vegetarian']))
+    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', 'New Year weekend', '1–3 January', '₹5,000 to ₹10,000', 'to Aizawl', 'from Guwahati', 'sunsets', 'stars', 'not long drives', 'vegetarian']))
     expect(phrases('hello there').some((x) => x.hit)).toBe(false)
   })
   it('reports how many combinations it really compared', () => {
@@ -160,7 +160,7 @@ describe('choices before the plan', () => {
   })
   it('keeps every chosen place in the itinerary, by train or by air', () => {
     for (const more of [false, true])
-      for (const date of ['feb', 'jan'] as const)
+      for (const date of ['ny', 'feb', 'jan'] as const)
         for (const train of ['ac3', 'alliance'] as const) {
           const t = { ...(more ? south(base()) : base()), train, date, eats: Object.keys(EATS) as EatId[] }
           expect(itinerary(t).flatMap((d) => d.slots.flatMap((x) => x.place ?? x.eat ?? [])).sort()).toEqual([...t.places, ...t.eats].sort())
@@ -192,5 +192,32 @@ describe('choices before the plan', () => {
     expect(stayStatus(t, 'tlangview').check).toBe('listed')
     expect(stayStatus({ ...t, stayOk: ['tlangview'] }, 'tlangview').check).toBe('confirmed')
     expect(stayStatus({ ...t, stayOk: ['lodge'] }, 'lodge').check).toBe('unable')
+  })
+})
+
+describe('New Year weekend', () => {
+  const peak = (budget: number): Trip => ({ ...base(), date: 'ny', budget })
+  it('costs more, and nothing fits ₹10,000 however much is cut', () => {
+    expect(costs(peak(10000)).each).toBe(13600)
+    expect(findOptions(peak(10000)).closest.after).toBe(11250)
+    expect(outOfReach(peak(10000))).toBe(true)
+    expect(outOfReach(base())).toBe(false)
+  })
+  it('fits once the budget goes up, through a dropout and a sell-out', () => {
+    expect(outOfReach(peak(15000))).toBe(false)
+    const left = without(peak(15000), 'kabir')
+    expect(costs(left).each).toBe(15200)
+    const fix = findOptions(left).within[0]
+    expect(fix.after).toBe(12800)
+    const sold = findOptions({ ...fix.next, soldOut: ['hillcrest'], booking: { train: 'held', stay: 'none' } }).within[0]
+    expect(sold.next.stay).toBe('tlangview')
+    expect(sold.after).toBe(14600)
+  })
+  it('has somewhere similar inside the budget', () => {
+    expect(destFit(peak(10000), 'nongjrong')).toMatchObject({ each: 8700, over: 0 })
+    expect(destFit(peak(10000), 'aizawl').over).toBe(3600)
+  })
+  it('reads New Year in words or as dates', () => {
+    for (const x of ['Aizawl for New Year', 'Aizawl, 1-3 January', 'Aizawl on 1st Jan']) expect(understand(x).date).toBe('ny')
   })
 })

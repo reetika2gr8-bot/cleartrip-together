@@ -5,7 +5,7 @@ import type { EatId, Idea, Member, PlaceId, Proposal, StayId, Topic, TrainId, Tr
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
-const KEY = 'group-trip-v6'
+const KEY = 'group-trip-v7'
 
 function load(): Trip {
   try {

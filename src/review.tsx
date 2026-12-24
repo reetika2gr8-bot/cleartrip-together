@@ -16,7 +16,7 @@ const NEXT: Record<Topic, { stage: Trip['stage']; button: string }> = { places: 
 /** The part of the trip under review, small enough to read on a phone in one look. */
 function Summary({ t, topic }: { t: Trip; topic: Topic }) {
   if (topic === 'places') return <ul className="mini-days">{dayStops(t).map((d) => <li key={d.day}><b>{d.day}</b><p>{d.slots.map((s) => s.text).join(', ') || 'Free'}</p></li>)}</ul>
-  if (topic === 'travel') return <div className="option trip still"><span className="trip-top">{isAir(t.train) ? <Plane size={20} /> : <TrainFront size={20} />}<b className="grow">{TRAINS[t.train].trip}, {TRAINS[t.train].name}</b><b className="fare">{rupees(TRAINS[t.train].fare)}</b></span><Ticket id={t.train} date={t.date ?? 'feb'} /></div>
+  if (topic === 'travel') return <div className="option trip still"><span className="trip-top">{isAir(t.train) ? <Plane size={20} /> : <TrainFront size={20} />}<b className="grow">{TRAINS[t.train].trip}, {TRAINS[t.train].name}</b><b className="fare">{rupees(TRAINS[t.train].fare)}</b></span><Ticket id={t.train} date={t.date ?? 'ny'} /></div>
   const s = STAYS[t.stay]
   return <div className="option still"><Thumb name={t.stay} /><div className="grow"><b>{s.name}</b><p>{s.area} · {s.perks.join(' · ')}</p></div></div>
 }

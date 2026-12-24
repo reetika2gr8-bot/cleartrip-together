@@ -120,7 +120,7 @@ export const ReadText = ({ text }: { text: string }) => {
 }
 
 export function planSteps(t: Trip): Step[] {
-  const d = DATES[t.date ?? 'feb'], gap = gapOf(t), n = active(t).length
+  const d = DATES[t.date ?? 'ny'], gap = gapOf(t), n = active(t).length
   return [
     ['Dates', `${d.label}. ${d.moon}`],
     ...(t.wishes.length ? [['Wishes', `${t.wishes.filter((w) => wishMet(t, w)).length} of ${t.wishes.length} are in the plan`] as Step] : []),

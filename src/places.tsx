@@ -74,13 +74,13 @@ function MoreRow({ t, id }: { t: Trip; id: PlaceId | EatId }) {
 
 export function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => void }) {
   const t = useTrip()
-  const d = DATES[t.date ?? 'feb'], ids = Object.keys(PLACES) as PlaceId[], eats = Object.keys(EATS) as EatId[]
+  const d = DATES[t.date ?? 'ny'], ids = Object.keys(PLACES) as PlaceId[], eats = Object.keys(EATS) as EatId[]
   const total = ids.length + eats.length + SET_ASIDE.length
   const [mine] = useState(() => suggest(t))
   const steps: Step[] = [
     ['Looking around Aizawl', `Found ${total} places and restaurants`, ['Reiek Tlang', 'Durtlang hills', "Solomon's Temple", 'Vantawng Falls']],
     ['Reading what travellers wrote', 'Five travel blogs. Links are on the cards', ['aravindgundumane.com', 'rootsandleisure.com', 'stampedmoments.com', 'rangersofmountains.com', 'escapetolandscapes.com']],
-    ['Checking sun, moon and Sunday', `${d.moon}. Most shops close on Sunday`, [d.moon, 'Sunset 5:08 pm', 'Sunday closures']],
+    ['Checking sun, moon and Sunday', `${d.moon}. Most shops close on Sunday`, [d.moon, `Sunset ${d.sunset}`, 'Sunday closures']],
     ['Measuring the drives', "Reiek is west and Hmuifang is south, so they don't share a day", ['29 km west', '50 km south']],
     ['Working out what fits', `Three days hold about ${FITS.places} places and ${FITS.eats} food stops`, [d.days[1], d.days[2], d.days[3]]],
   ]
@@ -120,7 +120,7 @@ export function Places({ failNext, onFailed }: { failNext: boolean; onFailed: ()
 // ---------- The days ----------
 
 /** Days with only the stops. Trains and flights come in once they are chosen. */
-export const dayStops = (t: Trip) => itinerary(t).map((d) => ({ ...d, slots: d.slots.filter((s) => s.place || s.eat) })).filter((d) => DATES[t.date ?? 'feb'].days.slice(1, 4).includes(d.day))
+export const dayStops = (t: Trip) => itinerary(t).map((d) => ({ ...d, slots: d.slots.filter((s) => s.place || s.eat) })).filter((d) => DATES[t.date ?? 'ny'].days.slice(1, 4).includes(d.day))
 
 export function RouteStep() {
   const t = useTrip()
@@ -129,7 +129,7 @@ export function RouteStep() {
   const days = dayStops(t), n = active(t).length - 1, sunday = days.findIndex((d) => d.day.startsWith('Sun'))
   const steps: Step[] = [
     ['Grouping stops by direction', 'Stops on the same side of town share a day', t.places.map((p) => PLACES[p].name).slice(0, 4)],
-    ['Placing sunrise and sunset', `Up at 5:30 am on ${days[1].day.slice(0, 3)}, at the viewpoint by 4:30 pm`, ['Sunrise 5:58 am', 'Sunset 5:08 pm']],
+    ['Placing sunrise and sunset', `Up at 5:30 am on ${days[1].day.slice(0, 3)}, at the viewpoint in time for sunset`, [`Sunrise ${DATES[t.date ?? 'ny'].sunrise}`, `Sunset ${DATES[t.date ?? 'ny'].sunset}`]],
     ['Finding food on the way', t.eats.length ? `${t.eats.length} stops, set in free gaps between places` : 'No restaurants picked, so meals stay open', t.eats.map((e) => EATS[e].name)],
   ]
   const { step, ready, seconds, skip } = useThinking('route', steps.length, 1500)

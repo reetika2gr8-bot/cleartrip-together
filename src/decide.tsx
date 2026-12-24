@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Check, CircleAlert, CircleHelp, Moon, Plane, Plus, Search, TrainFront, Users, X } from 'lucide-react'
 import { DATES, DESTS, FLIGHT_SOURCE, STAYS, TRAINS, WISHES } from './engine/data'
-import { active, andList, costs, destFit, fitRooms, gapOf, isAir, planFor, roomText, rupees, stayAnswers, stayStatus, suggest, type Reply } from './engine/engine'
+import { active, andList, costs, destFit, fitRooms, gapOf, isAir, nightFor, outOfReach, planFor, roomText, rupees, stayAnswers, stayStatus, suggest, type Reply } from './engine/engine'
 import type { DateId, DestId, StayId, TrainId, Trip } from './engine/types'
 import { AiPick, Thinking, Top, Worked, useThinking, type Step } from './agent'
 import { agentLog, askFriends, later, log, setTrip, useTrip } from './store'
@@ -33,7 +33,7 @@ export function Where() {
     fit[best].rows.length ? (missing.length ? `It doesn't have ${andList(missing.map((r) => WISHES[r.wish].short))}.` : 'It has everything you asked for.') : '',
     best === 'aizawl' && 'You also sleep through the journey.',
   ].filter(Boolean).join(' ')
-  const choose = () => setTrip((x) => log({ ...(x.thought.places === undefined ? planFor({ ...x, ...suggest(x) }) : x), destination: id, stage: 'places' }, 'Aarav', `chose ${d.name}`))
+  const choose = () => setTrip((x) => { const y = x.thought.places === undefined ? planFor({ ...x, ...suggest(x) }) : x; return log({ ...y, destination: id, stage: outOfReach(y) ? 'budget' : 'places' }, 'Aarav', `chose ${d.name}`) })
   return (
     <div className="screen">
       <Top title="Where should you go?" onBack={() => go('chat')} agent={ready ? ['needs', `I'd go with ${DESTS[best].name}`] : undefined} />
@@ -80,7 +80,7 @@ const Explore = ({ label, onClick }: { label: string; onClick: () => void }) => 
 
 // ---------- Flight or train ----------
 
-// Days count from the evening before the trip: 0 is Thursday for the February dates.
+// Days count from the evening before the trip: 0 is Thursday for a Friday start.
 type Leg = [day: number, time: string]
 const LEGS = (id: TrainId): { leave: Leg; arrive: Leg; home: Leg } => {
   const [from, to] = TRAINS[id].times.split(' to ')
@@ -103,7 +103,7 @@ const pickRide = (train: TrainId) => setTrip((x) => ({ ...x, train, rides: [...n
 
 export function Travel() {
   const t = useTrip()
-  const date = t.date ?? 'feb', days = DATES[date].days
+  const date = t.date ?? 'ny', days = DATES[date].days
   const whole = (train: TrainId) => ({ ...t, train })
   const [more, setMore] = useState(false)
   const extra = TRAINS.alliance.fare - TRAINS.ac3.fare
@@ -161,7 +161,7 @@ export function StayStep() {
   const [asked, setAsked] = useState<StayId | null>(null)
   const n = active(t).length, ids = Object.keys(STAYS) as StayId[]
   const at = (id: StayId): Trip => ({ ...t, stay: id, rooms: fitRooms(id, n) ?? t.rooms })
-  const nightly = (id: StayId) => { const r = at(id).rooms; return (r.doubles * STAYS[id].double + r.triples * STAYS[id].triple) / n }
+  const nightly = (id: StayId) => { const r = at(id).rooms; return nightFor(t, id, r) / n }
   const best: StayId = 'hillcrest'
   const steps: Step[] = [
     ['Finding hotels with room for all of you', `${ids.length} have space for ${n} on your dates`, ids.map((i) => STAYS[i].name)],

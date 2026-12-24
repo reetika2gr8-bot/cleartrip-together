@@ -1,4 +1,4 @@
-import { CARS, DATES, DAYS, DESTS, EATS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS } from './data'
+import { CARS, DATES, DAYS, DESTS, EATS, MEALS_PER_DAY, NIGHTS, NAMES, PEAK, PERMIT, PLACES, STAYS, TRAINS } from './data'
 import type { CarId, CostLine, DestId, DiffRow, EatId, Member, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
 
 export const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
@@ -45,15 +45,20 @@ export function fitCar(n: number): CarId {
 export const roomText = (r: Trip['rooms']) =>
   [r.triples && `${r.triples} triple${r.triples > 1 ? 's' : ''}`, r.doubles && `${r.doubles} double${r.doubles > 1 ? 's' : ''}`].filter(Boolean).join(', ')
 
+/** New Year weekend costs more for the stay, the car and entry. */
+export const rates = (t: Trip) => ((t.date ?? 'ny') === 'ny' ? PEAK : { stay: 1, car: 1, entry: 1 })
+/** What a room mix costs for one night, for everyone. */
+export const nightFor = (t: Trip, stay: StayId, rooms: Trip['rooms']) => (rooms.doubles * STAYS[stay].double + rooms.triples * STAYS[stay].triple) * rates(t).stay
+
 export function costs(t: Trip): { lines: CostLine[]; total: number; each: number; bookable: number } {
   const n = active(t).length
   const s = STAYS[t.stay]
-  const entry = t.places.reduce((a, p) => a + PLACES[p].fee, 0)
+  const entry = t.places.reduce((a, p) => a + PLACES[p].fee * rates(t).entry, 0)
   const carExtra = t.places.reduce((a, p) => a + PLACES[p].carExtra, 0)
   const lines: CostLine[] = [
     { key: 'train', label: `${TRAINS[t.train].trip}, both ways`, detail: `${TRAINS[t.train].name}, ${rupees(TRAINS[t.train].fare)} each`, total: TRAINS[t.train].fare * n, shared: false, bookable: true },
-    { key: 'stay', label: 'Stay, 2 nights', detail: roomText(t.rooms), total: (t.rooms.doubles * s.double + t.rooms.triples * s.triple) * NIGHTS, shared: true, bookable: s.bookable },
-    { key: 'car', label: 'Car and driver, 3 days', detail: CARS[t.car].name, total: CARS[t.car].perDay * DAYS + carExtra, shared: true, bookable: false },
+    { key: 'stay', label: 'Stay, 2 nights', detail: roomText(t.rooms), total: nightFor(t, t.stay, t.rooms) * NIGHTS, shared: true, bookable: s.bookable },
+    { key: 'car', label: 'Car and driver, 3 days', detail: CARS[t.car].name, total: (CARS[t.car].perDay * DAYS + carExtra) * rates(t).car, shared: true, bookable: false },
     { key: 'meals', label: 'Meals', detail: `${rupees(MEALS_PER_DAY)} a day each`, total: MEALS_PER_DAY * DAYS * n, shared: false, bookable: false },
     ...(t.eats.length ? [{ key: 'eats', label: 'Restaurants you picked', detail: andList(t.eats.map((e) => EATS[e].name)), total: t.eats.reduce((a, e) => a + EATS[e].cost, 0) * n, shared: false, bookable: false }] : []),
     { key: 'entry', label: 'Permit and entry fees', detail: `${rupees(PERMIT + entry)} each`, total: (PERMIT + entry) * n, shared: false, bookable: false },
@@ -65,6 +70,8 @@ export function costs(t: Trip): { lines: CostLine[]; total: number; each: number
 
 /** Rupees per person above the budget, 0 when there is none. */
 export const gapOf = (t: Trip) => Math.max(0, costs(t).each - (t.budget ?? Infinity))
+/** True when no version of the plan fits the budget, however much is cut. */
+export const outOfReach = (t: Trip) => gapOf(t) > 0 && !findOptions(t).within.length
 export const driveHours = (t: Trip) => Math.round(((120 + t.places.reduce((a, p) => a + PLACES[p].driveMins, 0)) / 60) * 2) / 2
 export const fits = (t: Trip) => {
   const n = active(t).length
@@ -107,7 +114,7 @@ interface Day { day: string; title: string; main?: boolean; slots: Slot[] }
 
 /** Which day each restaurant falls on, 1 to 3, and when. Sunday only suits the café that opens. */
 function mealTime(t: Trip, e: EatId): [day: number, time: string] {
-  const feb = (t.date ?? 'feb') === 'feb', fly = isAir(t.train), south = t.places.some((p) => PLACES[p].side === 'south')
+  const feb = t.date !== 'jan', fly = isAir(t.train), south = t.places.some((p) => PLACES[p].side === 'south')
   switch (e) {
     case 'mizodiner': return [1, '6:30 pm']
     case 'gunners': return south ? [3, fly ? '9:45 am' : '11:00 am'] : [2, '12:45 pm']
@@ -119,19 +126,19 @@ function mealTime(t: Trip, e: EatId): [day: number, time: string] {
 const minutes = (time: string) => { const [, h, m, half] = time.match(/(\d+):(\d+) (am|pm)/)!; return (Number(h) % 12 + (half === 'pm' ? 12 : 0)) * 60 + Number(m) }
 
 export function itinerary(t: Trip): Day[] {
-  const days = stops(t), names = DATES[t.date ?? 'feb'].days
+  const days = stops(t), names = DATES[t.date ?? 'ny'].days
   for (const e of t.eats) {
     const [n, time] = mealTime(t, e), day = days.find((d) => d.day === names[n])!
-    day.slots = [...day.slots, { time, text: EATS[e].name, eat: e, note: EATS[e].what }].sort((a, b) => minutes(a.time) - minutes(b.time))
+    day.slots = [...day.slots, { time, text: EATS[e].name, eat: e, note: n === 1 && (t.date ?? 'ny') === 'ny' ? `${EATS[e].what}. Call first, it's New Year's Day` : EATS[e].what }].sort((a, b) => minutes(a.time) - minutes(b.time))
   }
   return days
 }
 
 function stops(t: Trip): Day[] {
   const has = (p: PlaceId) => t.places.includes(p)
-  const d = DATES[t.date ?? 'feb'].days
+  const d = DATES[t.date ?? 'ny'].days
   const south = has('hmuifang') || has('vantawng')
-  const sundayIsLast = (t.date ?? 'feb') === 'feb'
+  const sundayIsLast = t.date !== 'jan', ny = (t.date ?? 'ny') === 'ny', dusk = ny ? '4:00 pm' : '4:30 pm'
   const at = (p: PlaceId, time: string, note?: string): Slot[] => (has(p) ? [{ time, text: PLACES[p].name, place: p, note }] : [])
   const reiek = (time: string, note = 'One hour each way from Aizawl') => at('reiek', time, note)
   const fly = isAir(t.train)
@@ -149,7 +156,7 @@ function stops(t: Trip): Day[] {
       {
         day: d[1], title: 'Fly in', slots: [
           { time: TRAINS[t.train].times.split(' to ')[0], text: 'Flight from Guwahati', note: `${TRAINS[t.train].name}, direct` }, { time: TRAINS[t.train].times.split(' to ')[1], text: 'Land at Lengpui', note: 'Get Inner Line Permits at the airport. Carry ID' },
-          { time: '3:30 pm', text: 'Check in' }, ...at('durtlang', '4:30 pm', 'In time for sunset'), ...at('stars', '7:30 pm'),
+          { time: '3:30 pm', text: 'Check in' }, ...at('durtlang', dusk, 'In time for sunset'), ...at('stars', '7:30 pm'),
         ],
       },
       middle,
@@ -165,7 +172,7 @@ function stops(t: Trip): Day[] {
     {
       day: d[1], title: 'Arrive slowly', slots: [
         { time: '8:30 am', text: 'Reach Sairang', note: 'Get Inner Line Permits at the station counter. Carry ID' },
-        { time: '11:00 am', text: 'Check in and rest' }, ...at('temple', '2:30 pm'), ...at('durtlang', '4:30 pm', 'In time for sunset'), ...at('stars', '7:30 pm'),
+        { time: '11:00 am', text: 'Check in and rest' }, ...at('temple', '2:30 pm'), ...at('durtlang', dusk, 'In time for sunset'), ...at('stars', '7:30 pm'),
       ],
     },
     middle,
@@ -203,8 +210,9 @@ export const lostWishes = (a: Trip, b: Trip) => wishRows(b).filter((r) => !r.met
 export function destFit(t: Trip, id: DestId) {
   const d = DESTS[id], been = t.been.includes(id)
   const rows = t.wishes.map((wish) => ({ wish, met: d.offers.includes(wish) }))
-  const each = d.each ?? costs(planFor({ ...t, ...suggest(t) })).each
-  return { been, rows, each, over: Math.max(0, each - (t.budget ?? Infinity)), score: rows.filter((r) => r.met).length - (been ? 2 : 0) }
+  const each = (t.date === 'ny' ? d.newYear : d.each) ?? costs(planFor({ ...t, ...suggest(t) })).each
+  const over = Math.max(0, each - (t.budget ?? Infinity))
+  return { been, rows, each, over, score: rows.filter((r) => r.met).length - (been ? 2 : 0) - (over ? 1 : 0) }
 }
 
 // ---------- The stay's answers ----------
@@ -218,11 +226,11 @@ export const stayStatus = (t: Trip, id: StayId): { check: 'confirmed' | 'listed'
 
 /** What the agent asks a property for this group, and what came back. Every answer is sample data. */
 export function stayAnswers(t: Trip, id: StayId): { q: string; a: string; reply: Reply }[] {
-  const s = STAYS[id], n = active(t).length, ok = stayStatus(t, id).check === 'confirmed'
+  const n = active(t).length, ok = stayStatus(t, id).check === 'confirmed'
   const rooms = (id === t.stay ? t.rooms : fitRooms(id, n)) ?? t.rooms
-  const d = DATES[t.date ?? 'feb'].days
+  const d = DATES[t.date ?? 'ny'].days
   const nights = `${d[1].split(' ')[1]} and ${d[2].slice(4)}`
-  const night = rupees(rooms.doubles * s.double + rooms.triples * s.triple)
+  const night = rupees(nightFor(t, id, rooms))
   const food = t.food.length ? `${andList(t.food)} dinner?` : 'Dinner at the stay?'
   if (id === 'lodge') return [{ q: `Rooms for ${n} on ${nights}?`, a: 'Called twice, nobody picked up', reply: 'none' }, { q: 'Can it be booked here?', a: 'No, only at the lodge itself', reply: 'none' }]
   if (id === 'tlangview' || id === 'skyline') return [

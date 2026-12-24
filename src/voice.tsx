@@ -50,7 +50,7 @@ export function Voice({ onDone, onClose }: { onDone: (text: string) => void; onC
   return (
     <div className="voice">
       <div className="voice-head"><span className="rec" /><b className="grow">{mode === 'sample' ? 'Sample voice note' : 'Listening'}</b><time>0:{String(Math.min(59, seconds)).padStart(2, '0')}</time></div>
-      <p className={'voice-text ' + (text ? '' : 'muted')} aria-live="polite">{text || 'Try “six of us, Aizawl, 5 to 7 February”'}</p>
+      <p className={'voice-text ' + (text ? '' : 'muted')} aria-live="polite">{text || 'Try “six of us, Aizawl, New Year weekend”'}</p>
       <div className="wave" aria-hidden="true">{Array.from({ length: 34 }, (_, i) => <i key={i} style={{ animationDelay: `${-((i * 37) % 11) / 10}s`, animationDuration: `${0.7 + ((i * 13) % 6) / 10}s` }} />)}</div>
       <div className="row"><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn grow" disabled={!text} onClick={() => onDone(text)}>Use this</button></div>
       {mode === 'live' && !text && seconds >= 5 ? <p className="hint center">Can't hear you yet. <button className="link" onClick={() => { setSeconds(0); setMode('sample') }}>Play a sample</button></p> : mode === 'live' && <p className="hint center">Your browser turns speech into text. You can edit it before sending.</p>}

@@ -18,9 +18,9 @@ export interface Place {
 }
 
 export const PLACES: Record<PlaceId, Place> = {
-  sunrise: { name: 'Sunrise from the ridge', kind: 'sunrise', side: 'near', visit: '1 hr', driveMins: 0, distance: 'At the stay', fee: 0, carExtra: 0, why: 'It comes up at about 5:58 am, with no drive to get there.', watch: 'Fog can hide it', source: 'Sunrise time calculated for 5 Feb 2027' },
+  sunrise: { name: 'Sunrise from the ridge', kind: 'sunrise', side: 'near', visit: '1 hr', driveMins: 0, distance: 'At the stay', fee: 0, carExtra: 0, why: 'It comes up at about 6 am, with no drive to get there.', watch: 'Fog can hide it', source: 'Sunrise time calculated for your dates' },
   reiek: { name: 'Reiek Tlang', kind: 'peak', side: 'west', visit: '4 hr', driveMins: 120, distance: '29 km west', fee: 100, carExtra: 0, why: 'The big view of the trip, with a Mizo village at the base.', watch: 'Open 8 am to 5 pm, so not for sunrise', source: 'Distance: Outlook Traveller. Hours: Incredible India' },
-  durtlang: { name: 'Durtlang hills', kind: 'sunset', side: 'near', visit: '1.5 hr', driveMins: 30, distance: 'Close to the stay', fee: 0, carExtra: 0, why: 'Sunset over the city at about 5:08 pm, a short drive away.', source: 'Sunset time calculated for 5 Feb 2027. Drive time is a sample' },
+  durtlang: { name: 'Durtlang hills', kind: 'sunset', side: 'near', visit: '1.5 hr', driveMins: 30, distance: 'Close to the stay', fee: 0, carExtra: 0, why: 'Sunset over the city, a short drive away.', source: 'Sunset time calculated for your dates. Drive time is a sample' },
   stars: { name: 'Stargazing at the stay', kind: 'stars', side: 'near', visit: '1 hr', driveMins: 0, distance: 'At the stay', fee: 0, carExtra: 0, why: 'At the stay, so nobody drives at night.', watch: 'Needs a clear sky', source: 'Moon phase calculated. Weather is not checked' },
   temple: { name: "Solomon's Temple", kind: 'temple', side: 'near', visit: '1 hr', driveMins: 60, distance: 'In Aizawl', fee: 0, carExtra: 0, why: 'An easy first stop on the day you arrive.', watch: 'Kept off Sunday, when there are services', source: 'Drive time is a sample' },
   hmuifang: { name: 'Hmuifang', kind: 'meadow', side: 'south', visit: '2 hr', driveMins: 160, distance: '50 km south', fee: 250, carExtra: 1500, why: 'Grassland and cliffs, good for a slow picnic.', watch: 'Opposite direction to Reiek', source: 'Distance and drive time: Aizawl district website' },
@@ -93,15 +93,21 @@ export const FLIGHT_SOURCE = 'https://www.cleartrip.com/flight-schedule/guwahati
 export const MEALS_PER_DAY = 500
 export const PERMIT = 300
 
-export const DATES: Record<DateId, { label: string; short: string; moon: string; stars: string; days: string[] }> = {
-  feb: { label: '5–7 February', short: '5–7 Feb', moon: 'Moon about 3% lit', stars: 'Dark sky, best for stars', days: ['Thu 4 Feb', 'Fri 5 Feb', 'Sat 6 Feb', 'Sun 7 Feb', 'Mon 8 Feb'] },
-  jan: { label: '23–25 January', short: '23–25 Jan', moon: 'Moon almost full', stars: 'Too bright for stars', days: ['Fri 22 Jan', 'Sat 23 Jan', 'Sun 24 Jan', 'Mon 25 Jan', 'Tue 26 Jan'] },
+export const DATES: Record<DateId, { label: string; short: string; moon: string; stars: string; sunrise: string; sunset: string; days: string[] }> = {
+  // 1 January 2027 is a Friday.
+  ny: { label: '1–3 January', short: '1–3 Jan', moon: 'Moon rises after 1 am', stars: 'Dark evenings, good for stars', sunrise: '6:01 am', sunset: '4:43 pm', days: ['Thu 31 Dec', 'Fri 1 Jan', 'Sat 2 Jan', 'Sun 3 Jan', 'Mon 4 Jan'] },
+  feb: { label: '5–7 February', short: '5–7 Feb', moon: 'Moon about 3% lit', stars: 'Dark sky, best for stars', sunrise: '5:58 am', sunset: '5:08 pm', days: ['Thu 4 Feb', 'Fri 5 Feb', 'Sat 6 Feb', 'Sun 7 Feb', 'Mon 8 Feb'] },
+  jan: { label: '23–25 January', short: '23–25 Jan', moon: 'Moon almost full', stars: 'Too bright for stars', sunrise: '6:02 am', sunset: '4:59 pm', days: ['Fri 22 Jan', 'Sat 23 Jan', 'Sun 24 Jan', 'Mon 25 Jan', 'Tue 26 Jan'] },
 }
+
+/** How much more New Year costs than a usual weekend. Sample figures: no source gives real ones. */
+export const PEAK = { stay: 2.5, car: 1.5, entry: 2 }
+export const PEAK_STORY: Story = { who: 'India Today NE', when: 'Dec 2025', text: 'All hotels and homestays in Aizawl were sold out on Christmas Eve, and had been filling up since November.', url: 'https://www.indiatodayne.in/mizoram/story/mizoram-tourism-surges-139-percent-2024-new-railway-line-festive-season-boost-1323295-2025-12-28', site: 'indiatodayne.in' }
 
 export const NAMES = ['Aarav', 'Meera', 'Kabir', 'Zoya', 'Dev', 'Lalit', 'Tara', 'Imran']
 
 export const STARTER =
-  "Six of us are free 5–7 February, with ₹5,000 to ₹10,000 each. We want to go to Aizawl from Guwahati. We love sunsets and stars, not long drives. Two are vegetarian."
+  "Six of us are free on New Year weekend, 1–3 January, with ₹5,000 to ₹10,000 each. We want to go to Aizawl from Guwahati. We love sunsets and stars, not long drives. Two are vegetarian."
 
 // ---------- What the coordinator can ask for ----------
 
@@ -126,6 +132,8 @@ export interface Destination {
   journeyNote: string
   /** Sample estimate for each person, or null when it comes from the plan itself. */
   each: number | null
+  /** The same estimate at New Year prices. */
+  newYear?: number
   season: string
   offers: Wish[]
   stories: Story[]
@@ -134,7 +142,7 @@ export interface Destination {
 export const DESTS: Record<DestId, Destination> = {
   aizawl: {
     name: 'Aizawl', state: 'Mizoram', line: 'A hill city, with cliffs, stars and a sunset ridge close by',
-    journey: 'One night by train', journeyNote: 'You sleep through it, both ways', each: null, season: 'Dry and clear in February', offers: ['views', 'stars', 'trek', 'falls', 'culture'],
+    journey: 'One night by train', journeyNote: 'You sleep through it, both ways', each: null, season: 'Dry and clear in winter', offers: ['views', 'stars', 'trek', 'falls', 'culture'],
     stories: [
       { who: 'Aravind Gundumane', when: 'Nov 2022', text: 'Had one clear, vivid evening, while others were misty or wet. Found almost everything shut on Sunday.', url: 'https://aravindgundumane.com/2022/11/best-places-to-visit-in-aizawl', site: 'aravindgundumane.com' },
       { who: 'Suvendu Rout', when: 'Visited Mar 2023', text: 'Ran out of time for Durtlang and listed it as the view to go back for.', url: 'https://stampedmoments.com/?p=26675', site: 'stampedmoments.com' },
@@ -142,12 +150,12 @@ export const DESTS: Record<DestId, Destination> = {
   },
   nongjrong: {
     name: 'Nongjrong', state: 'Meghalaya', line: 'A village above a valley that fills with cloud at sunrise',
-    journey: 'About 4 hours by road', journeyNote: 'Four hours back as well, in daylight', each: 6900, season: 'Best from October to May', offers: ['views', 'stars'],
+    journey: 'About 4 hours by road', journeyNote: 'Four hours back as well, in daylight', each: 6900, newYear: 8700, season: 'Best from October to May', offers: ['views', 'stars'],
     stories: [{ who: 'Outlook Traveller', when: 'Guide', text: 'A hilltop viewpoint about 60 km from Shillong, known for sunrise over a sea of clouds.', url: 'https://www.outlooktraveller.com/amp/story/destinations/india/a-guide-to-nongjrong-meghalayas-hidden-gem', site: 'outlooktraveller.com' }],
   },
   haflong: {
     name: 'Haflong', state: 'Assam', line: 'A quiet hill town around a lake',
-    journey: '333 km by road', journeyNote: 'Or by train, through Lumding', each: 7900, season: 'Cloud over the town in the morning', offers: ['views'],
+    journey: '333 km by road', journeyNote: 'Or by train, through Lumding', each: 7900, newYear: 9400, season: 'Cloud over the town in the morning', offers: ['views'],
     stories: [{ who: 'Dima Hasao district', when: 'Official site', text: 'Lists the ways to reach Haflong by road and rail, with distances.', url: 'https://dimahasao.assam.gov.in/information-and-services/how-reach', site: 'dimahasao.assam.gov.in' }],
   },
 }

@@ -76,7 +76,7 @@ export function PlanScreen({ viewer, onBack, footer, onShare, onLeave }: { viewe
       <header className="plan-head">
         <div className="bar">
           {onBack && <button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button>}
-          <div className="grow"><h1>{DESTS[t.destination ?? 'aizawl'].name}</h1><p>{DATES[t.date ?? 'feb'].short} · {active(t).length} friends</p></div>
+          <div className="grow"><h1>{DESTS[t.destination ?? 'aizawl'].name}</h1><p>{DATES[t.date ?? 'ny'].short} · {active(t).length} friends</p></div>
           {viewer.role !== 'coordinator' && <span className="kicker live"><i /> Live</span>}
           {onShare && t.stage !== 'booked' && <button className="share-btn" onClick={onShare}><Share2 size={16} /> Share</button>}
         </div>

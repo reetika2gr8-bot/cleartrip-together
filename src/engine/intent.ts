@@ -53,7 +53,7 @@ export function understand(text: string): Understood {
   const span = t.match(/(?:₹|rs\.?|inr)?\s*(\d[\d,]{3,}|\d+\s*k)\s*(?:-|–|to)\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]{3,}|\d+\s*k)/i)
   const money = (s: string) => Number(s.replace(/[^\d]/g, '')) * (/k/i.test(s) ? 1000 : 1)
   const when = t.match(DATE)
-  const date = !when ? null : /jan/i.test(when[2]) && when[1] === '23' ? 'jan' : /feb/i.test(when[2]) && Number(when[1]) === 5 ? 'feb' : null
+  const date = !when ? (/new year/i.test(t) ? 'ny' : null) : /jan/i.test(when[2]) && Number(when[1]) === 1 ? 'ny' : /jan/i.test(when[2]) && when[1] === '23' ? 'jan' : /feb/i.test(when[2]) && Number(when[1]) === 5 ? 'feb' : null
   const wishes = (Object.keys(WISH_WORDS) as Wish[]).filter((w) => WISH_WORDS[w].test(t))
   // "Been to Nongjrong" is about the past, so it doesn't count as asking to go there.
   const past = t.match(/\bbeen to ([^.!?]*)/i)
@@ -73,7 +73,7 @@ export function understand(text: string): Understood {
   }
 }
 
-const PHRASE = /(\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) (?:aizawl|nongjrong|haflong|guwahati)\b|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrises?\b|\bsunsets?\b|\bstar\w*|\bwaterfalls?\b|\blocal places\b|\bveg(?:etarian)?\b|\bjain\b|\bhalal\b|\bnot long drives\b|\bbeen to [A-Z][a-z]+|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?)\s*\d[\d,]*k?\s*(?:to|-|–)\s*₹?\s*\d[\d,]*k?|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+const PHRASE = /(\bnew year(?: weekend)?\b|\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) (?:aizawl|nongjrong|haflong|guwahati)\b|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrises?\b|\bsunsets?\b|\bstar\w*|\bwaterfalls?\b|\blocal places\b|\bveg(?:etarian)?\b|\bjain\b|\bhalal\b|\bnot long drives\b|\bbeen to [A-Z][a-z]+|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?)\s*\d[\d,]*k?\s*(?:to|-|–)\s*₹?\s*\d[\d,]*k?|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
 
 /** Splits a message into plain text and the parts the agent picked up. */
 export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)

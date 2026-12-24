@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, Eye, House, LoaderCircle, MapPin, MessageCircle, Mic, Moon, Pencil, RefreshCw, Share2, Ticket, TicketCheck, Users, X, Zap } from 'lucide-react'
 import { CARS, DATES, DESTS, STARTER, STAYS, TRAINS, WISHES } from './engine/data'
-import { active, allConfirmed, costs, findOptions, gapOf, isAir, makeMembers, planFor, readyToBook, roomText, rupees, stayStatus, suggest, without } from './engine/engine'
+import { active, allConfirmed, costs, findOptions, gapOf, isAir, makeMembers, outOfReach, planFor, readyToBook, roomText, rupees, stayStatus, suggest, without } from './engine/engine'
 import { anySet, EMPTY, names, phrases, rangeText, sentence, toRange, understand, type Basics, type Field } from './engine/intent'
 import type { AgentState, Proposal, Topic, Trip } from './engine/types'
 import { Fields, Picker } from './fields'
 import { AgentMark, AiPick, ReadText, Thinking, Top, Worked, useThinking, type Step } from './agent'
 import { StayStep, Travel, Where } from './decide'
+import { OverBudget } from './budget'
 import { Places, RouteStep } from './places'
 import { PlanScreen, ProposalBody } from './plan'
 import { GroupReview } from './review'
@@ -29,6 +30,7 @@ export function CoordinatorApp({ openFriend, failNext, onFailed }: { openFriend:
     case 'meet': return <Meet onBack={toHome} />
     case 'chat': return <Chat onBack={toHome} openFriend={openFriend} />
     case 'where': return <Where />
+    case 'budget': return <OverBudget />
     case 'travel': return <Travel />
     case 'stay': return <StayStep />
     case 'places': return <Places failNext={failNext} onFailed={onFailed} />
@@ -170,7 +172,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
     setTrip((x) => ({ ...x, prompt: raw }))
     const sure = [u.size && 'Who', u.date && 'When', /guwahati/i.test(raw) && 'From'].filter((x): x is string => !!x)
     const range = u.limit === null ? null : toRange(u.from, u.limit)
-    done.current = () => { setReading(''); setTrip((x) => ({ ...x, members: makeMembers(size), date: u.date ?? 'feb', budget: range?.[1] ?? null, budgetFrom: range?.[0] ?? 5000, thought: { read: x.thought.read }, reviews: {}, wishes: u.wishes, food: u.food, been: u.been, pace: u.pace, wants: { where: u.named, sure }, chatStep: 'understood' })) }
+    done.current = () => { setReading(''); setTrip((x) => ({ ...x, members: makeMembers(size), date: u.date ?? 'ny', budget: range?.[1] ?? null, budgetFrom: range?.[0] ?? 5000, thought: { read: x.thought.read }, reviews: {}, wishes: u.wishes, food: u.food, been: u.been, pace: u.pace, wants: { where: u.named, sure }, chatStep: 'understood' })) }
   }
 
   const done = useRef(() => {})
@@ -178,7 +180,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
   const said = read?.limit ? (read.from ? rangeText(read.from, read.limit) : rupees(read.limit)) : ''
   const moved = read?.limit && t.budget && t.budget === toRange(read.from, read.limit)[1] && ((read.from && read.from !== t.budgetFrom) || read.limit !== t.budget)
   const fresh = !t.prompt && !problem
-  const wants = t.wants, dates = DATES[t.date ?? 'feb']
+  const wants = t.wants, dates = DATES[t.date ?? 'ny']
   const place = wants.where.length ? names(wants.where) : 'Not decided yet'
   const facts = ([
     ['Who', `${active(t).length} people`],
@@ -211,10 +213,10 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
   }
   const onlyAizawl = wants.where.length === 1 && wants.where[0] === 'aizawl'
   const rewrite = () => { setBasics(EMPTY); setText(t.prompt); setSheet(null); setTrip((x) => ({ ...x, prompt: '', chatStep: 'empty' })) }
-  const next = (): Trip['stage'] => (onlyAizawl ? 'places' : 'where')
+  const next = (y: Trip): Trip['stage'] => (!onlyAizawl ? 'where' : outOfReach(y) ? 'budget' : 'places')
   const plan = () => setTrip((x) => {
     const y = x.thought.places === undefined ? planFor({ ...x, ...suggest(x) }) : x
-    return x.destination === 'aizawl' ? { ...y, stage: next() } : log({ ...y, destination: 'aizawl', stage: next() }, 'Aarav', 'chose Aizawl')
+    return x.destination === 'aizawl' ? { ...y, stage: next(y) } : log({ ...y, destination: 'aizawl', stage: next(y) }, 'Aarav', 'chose Aizawl')
   })
   const status: [AgentState, string] = thinking ? ['working', 'Reading your message']
     : problem ? ['needs', 'I need a bit more to go on']
@@ -236,7 +238,7 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
             <section className="brief" aria-label="What Clara understood"><header><h2>Here's what I understood</h2><button className="link" onClick={() => setSheet('edit')}><Pencil size={14} /> Edit</button></header>
               <dl>{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}{!given(k) && <small> My guess</small>}</dd></div>)}</dl></section>
             {read?.days && read.days !== 3 ? <p className="hint">You said {read.days} days. This demo only has a three-day plan, so I'm using that.</p> : null}
-            {read?.otherDate ? <p className="hint">You said {read.otherDate}. This demo only has prices for {DATES.jan.label} and {DATES.feb.label}, so I'm using {dates.label}.</p> : null}
+            {read?.otherDate ? <p className="hint">You said {read.otherDate}. This demo only has prices for {DATES.ny.label}, {DATES.jan.label} and {DATES.feb.label}, so I'm using {dates.label}.</p> : null}
             {read?.size && read.size > 8 && active(t).length === 8 ? <p className="hint">You said {read.size} people. This demo can plan for 8 at most.</p> : null}
             {moved && <p className="hint">You said {said}. Budgets here move in steps of ₹5,000, so I'm using {rangeText(t.budgetFrom, t.budget!)}. Tap Edit to change it.</p>}
             {t.date === 'jan' && t.wishes.includes('stars') ? <p className="moon"><Moon size={18} fill="currentColor" /> The moon is almost full on those dates, so you won't see many stars. {DATES.feb.label} is darker.</p> : null}
@@ -285,7 +287,7 @@ function ShareSheet({ onClose, openFriend }: { onClose: () => void; openFriend: 
   </Sheet>
   return <Sheet title="Share with friends" onClose={onClose} footer={<div className="row"><button className="btn ghost" onClick={copy}>{copied ? <><Check size={16} /> Copied</> : 'Copy link'}</button><button className="btn grow" onClick={shareTrip}>Send to the group</button></div>}>
     <p>They'll get this message with a link.</p>
-    <div className="message"><b>{DATES[t.date ?? 'feb'].label}, are you in?</b><p>I'm planning our trip with Clara. Open this to see it, and tell me what you'd change.</p></div>
+    <div className="message"><b>{DATES[t.date ?? 'ny'].label}, are you in?</b><p>I'm planning our trip with Clara. Open this to see it, and tell me what you'd change.</p></div>
     <ul className="ticks"><li><Eye size={17} /> They see every change as it happens</li><li><Pencil size={17} /> They can ask to help, and you decide who edits</li></ul>
     <p className="hint">Sending is simulated. The copied link opens Zoya's view in another tab of this browser.</p>
   </Sheet>
@@ -373,7 +375,7 @@ function Review() {
     <div className="screen">
       <Top title="Review and book" onBack={busy ? undefined : () => go('plan')} agent={status} />
       <div className="scroll">
-        <div className="card total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'feb'].short} · {rupees(c.total)} in total</p></div>
+        <div className="card total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'ny'].short} · {rupees(c.total)} in total</p></div>
         <h2>Booked here</h2>
         <ul className="book-list">
           <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, ${TRAINS[t.train].name}`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
@@ -399,8 +401,8 @@ function Booked({ onTrips }: { onTrips: () => void }) {
   return (
     <div className="screen">
       <div className="scroll booked"><div className="booked-art"><Photo name="stars" kind="stars"><h1>Aizawl is on</h1></Photo><div className="stamp"><Check size={30} strokeWidth={3} /></div></div>
-        <p className="muted booked-sum">{active(t).length} friends, {DATES[t.date ?? 'feb'].label}. <Money value={c.each} /> each. This booking is simulated.</p>
-        <ul className="book-list"><li><Check size={18} className="ok-text" /><div className="grow"><b>{TRAINS[t.train].trip}s</b><p>{isAir(t.train) ? `${DATES[t.date ?? 'feb'].days[1]}, ${TRAINS[t.train].times.split(' to ')[0]} and ${DATES[t.date ?? 'feb'].days[3]}, 2:10 pm` : `${DATES[t.date ?? 'feb'].days[0]} and ${DATES[t.date ?? 'feb'].days[3]}, 7:00 pm`}</p></div></li><li><Check size={18} className="ok-text" /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{roomText(t.rooms)}, 2 nights</p></div></li><li><span className="state"><i /></span><div className="grow"><b>{CARS[t.car].name} and driver</b><p>Arrange when you arrive</p></div></li><li><span className="state"><i /></span><div className="grow"><b>Inner Line Permits</b><p>Carry ID for the counter when you arrive</p></div></li></ul>
+        <p className="muted booked-sum">{active(t).length} friends, {DATES[t.date ?? 'ny'].label}. <Money value={c.each} /> each. This booking is simulated.</p>
+        <ul className="book-list"><li><Check size={18} className="ok-text" /><div className="grow"><b>{TRAINS[t.train].trip}s</b><p>{isAir(t.train) ? `${DATES[t.date ?? 'ny'].days[1]}, ${TRAINS[t.train].times.split(' to ')[0]} and ${DATES[t.date ?? 'ny'].days[3]}, 2:10 pm` : `${DATES[t.date ?? 'ny'].days[0]} and ${DATES[t.date ?? 'ny'].days[3]}, 7:00 pm`}</p></div></li><li><Check size={18} className="ok-text" /><div className="grow"><b>{STAYS[t.stay].name}</b><p>{roomText(t.rooms)}, 2 nights</p></div></li><li><span className="state"><i /></span><div className="grow"><b>{CARS[t.car].name} and driver</b><p>Arrange when you arrive</p></div></li><li><span className="state"><i /></span><div className="grow"><b>Inner Line Permits</b><p>Carry ID for the counter when you arrive</p></div></li></ul>
         <h2>Who did what</h2><ul className="feed long">{t.feed.filter((f) => f.pieces.length || f.who === AGENT || f.delta !== undefined || /chose|booked/.test(f.text)).slice().reverse().map((f) => <li key={f.id}><FeedWho who={f.who} text={f.text} />{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul>
       </div>
       <div className="dock"><button className="btn" onClick={onTrips}>See it in My Trips</button></div>
