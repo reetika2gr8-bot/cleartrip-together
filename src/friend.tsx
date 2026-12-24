@@ -1,12 +1,12 @@
 import { Check, Lock } from 'lucide-react'
 import { AgentStrip } from './agent'
-import { FriendReview } from './review'
+import { FriendReview } from './friendreview'
 import { DATES, DESTS } from './engine/data'
 import { active, costs } from './engine/engine'
 import type { DestId, Member, Topic } from './engine/types'
 import { PlanScreen } from './plan'
 import { confirmPlan, log, patchMember, setTrip, useTrip } from './store'
-import { FeedWho, Money, Thumb } from './ui'
+import { FeedWho, Money, Photo, Thumb, photoOf } from './ui'
 
 const STAGE_TEXT: Record<string, string> = {
   home: 'Aarav is getting started', budget: 'Aarav is looking at the budget', chat: 'Aarav is telling Clara the details', where: 'Aarav is choosing where to go', travel: 'Aarav is choosing how to get there', stay: 'Aarav is choosing a hotel', places: 'Aarav is choosing places and food', route: 'Aarav is putting the days together', 'next-travel': 'The itinerary is settled', 'next-stay': 'The travel is settled',
@@ -26,16 +26,18 @@ export function FriendApp({ id, onSkip }: { id: string; onSkip: () => void }) {
   if (me.status === 'left')
     return <div className="screen pad empty"><FriendEmpty /><h1>You've left this trip</h1><p>Aarav has been told. You can still ask to rejoin until it's booked.</p></div>
 
+  const idle = !t.work || t.work.state === 'needs' || t.stage.startsWith('next-')
   const place = t.destination ?? (t.wants.where.length === 1 ? t.wants.where[0] : null)
   if (t.stage.startsWith('ask-')) return <FriendReview key={t.stage} me={me} topic={t.stage.slice(4) as Topic} />
   if (['home', 'chat', 'where', 'budget', 'travel', 'places', 'route', 'stay', 'next-travel', 'next-stay'].includes(t.stage))
     return (
       <div className="screen">
         <div className="scroll">
+        {place && photoOf(place) && <div className="hero low"><Photo name={place} /></div>}
         <p className="kicker live"><i /> Live</p>
         <h1>{STAGE_TEXT[t.stage]}</h1>
         <p className="muted">{place ? DESTS[place].name : 'A trip'}, {DATES[t.date ?? 'ny'].label}, for {active(t).length} of you</p>
-        <div className="friend-agent"><AgentStrip state={t.work?.state === 'needs' || !t.work ? 'done' : t.work.state} text={!t.work || t.work.state === 'needs' ? 'Waiting for Aarav to choose' : t.work.text} /></div>
+        <div className="friend-agent"><AgentStrip state={idle ? 'done' : t.work!.state} text={idle ? 'Waiting for Aarav to choose' : t.work!.text} /></div>
         <p>You don't have to do anything. You'll be asked to look before anything is settled.</p>
         {t.stage === 'where' && <div className="dest-tabs">{(Object.keys(DESTS) as DestId[]).map((d) => <div key={d}><Thumb name={d} /><b>{DESTS[d].name}</b></div>)}</div>}
         <h2>What's happened so far</h2>

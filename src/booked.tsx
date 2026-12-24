@@ -7,11 +7,11 @@ import { Delta, FeedWho, Money, Photo, Thumb } from './ui'
 
 const HIRE: Record<CarId, string> = { hatch: 'a small car', mid: 'a 6-seater', suv: 'a 7-seater SUV', two: 'an SUV and a small car' }
 type End = [day: string, time: string, place: string, code: string]
-const Leg = ({ title, name, from, to, takes }: { title: string; name: string; from: End; to: End; takes: string }) => {
+export const Leg = ({ title, name, from, to, takes }: { title: string; name: string; from: End; to: End; takes: string }) => {
   const end = ([day, time, place, code]: End) => <span><small>{day}</small><b>{time}</b><small>{place} ({code})</small></span>
   return <div className="leg"><p><span>{title}</span><b>{name}</b></p><span className="ticket">{end(from)}<span className="ride"><i />{takes}<i /></span>{end(to)}</span></div>
 }
-const Rows = ({ rows }: { rows: [string, string][] }) => <dl className="booking-rows">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+export const Rows = ({ rows }: { rows: [string, string][] }) => <dl className="booking-rows">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
 
 /** What people did, without things that were added and then taken out again. */
 export function storyOf(feed: FeedItem[]) {

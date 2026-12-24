@@ -16,6 +16,9 @@ export type Topic = 'places' | 'travel' | 'stay'
 /** A stop somebody in the group added. */
 export interface OwnStop { id: string; name: string; by: string; group: 'see' | 'eat'; cost: number }
 
+/** What friends said about one part. `loves` lists who loves each stop. */
+export interface Review { ok: string[]; ideas: Idea[]; loves?: Record<string, string[]> }
+
 /** A change a friend would like. The coordinator decides. */
 export interface Idea {
   id: number
@@ -81,7 +84,7 @@ export interface Trip {
   rides: TrainId[]
   stays: StayId[]
   /** What friends said at each review. A missing topic has not been sent yet. */
-  reviews: Partial<Record<Topic, { ok: string[]; ideas: Idea[] }>>
+  reviews: Partial<Record<Topic, Review>>
   /** What someone asked Clara to look for before the journeys and the hotels. */
   seek?: { travel?: string; stay?: string }
   /** How many seconds Clara worked on each step. A step with a time is not run again. */

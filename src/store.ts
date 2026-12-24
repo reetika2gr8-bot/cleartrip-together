@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { EXTRAS, PLACES, STARTER, STAYS, TRAINS } from './engine/data'
+import { EATS, EXTRAS, PLACES, STARTER, STAYS, TRAINS } from './engine/data'
 import { active, costs, fitRooms, merge, nameOf, newTrip, planFor, stayStatus, suggest, toggle } from './engine/engine'
 import { understand } from './engine/intent'
-import type { EatId, Idea, Member, PlaceId, Proposal, StayId, Topic, TrainId, Trip } from './engine/types'
+import type { EatId, Idea, Member, PlaceId, Proposal, Review, StayId, Topic, TrainId, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
@@ -104,7 +104,7 @@ export function askFriends(topic: Topic) {
 }
 export const topicName = (t: Trip, topic: Topic) => (topic === 'places' ? 'itinerary' : topic === 'stay' ? 'hotel' : TRAINS[t.train].trip.toLowerCase())
 
-const editReview = (t: Trip, topic: Topic, fn: (r: { ok: string[]; ideas: Idea[] }) => { ok: string[]; ideas: Idea[] }): Trip =>
+const editReview = (t: Trip, topic: Topic, fn: (r: Review) => Review): Trip =>
   ({ ...t, reviews: { ...t.reviews, [topic]: fn(t.reviews[topic] ?? { ok: [], ideas: [] }) } })
 const heard = (t: Trip, topic: Topic, id: string) => { const r = t.reviews[topic], m = t.members.find((x) => x.id === id); return !r || r.ok.includes(id) || r.ideas.some((i) => i.who === m?.name) }
 
@@ -120,6 +120,8 @@ export const suggestIdea = (topic: Topic, idea: Omit<Idea, 'id' | 'state'>) => s
 
 const itemName = (i: Pick<Idea, 'kind' | 'item'>) => i.kind === 'own' ? EXTRAS[i.item]?.name ?? i.item : i.kind === 'ride' ? `${TRAINS[i.item as TrainId].trip.toLowerCase()}, ${TRAINS[i.item as TrainId].name}` : i.kind === 'stay' ? STAYS[i.item as StayId].name : nameOf(i.item as PlaceId | EatId)
 
+export const ideaTitle = itemName
+export const stopName = (id: string) => (id in PLACES || id in EATS ? nameOf(id as PlaceId) : EXTRAS[id]?.name ?? id)
 export const ideaName = (i: Pick<Idea, 'kind' | 'item' | 'drop'>) => (i.drop ? 'taking out ' : '') + itemName(i)
 
 type Change = Pick<Idea, 'who' | 'kind' | 'item' | 'group' | 'drop'>
@@ -134,6 +136,9 @@ export function withIdea(t: Trip, i: Change): Trip {
   const id = i.item as PlaceId | EatId, on = id in PLACES ? t.places.includes(id as PlaceId) : t.eats.includes(id as EatId)
   return on === !i.drop ? t : toggle(t, id)
 }
+
+/** A heart on one stop, so Aarav can see what must stay. */
+export const loveStop = (item: string, who: string) => setTrip((t) => editReview(t, 'places', (r) => { const has = r.loves?.[item] ?? []; return { ...r, loves: { ...r.loves, [item]: has.includes(who) ? has.filter((w) => w !== who) : [...has, who] } } }))
 
 /** The planner's own changes go straight in. Friends have not seen this version yet. */
 export const addForPlanner = (i: Change) => setTrip((t) => log({ ...withIdea(t, i), reviews: { ...t.reviews, places: undefined } }, i.who, `${i.drop ? 'removed' : 'added'} ${itemName(i)}`, [i.item]))

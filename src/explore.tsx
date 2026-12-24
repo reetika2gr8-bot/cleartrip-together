@@ -5,7 +5,7 @@ import { EATS, EXTRAS, NIGHTS, PLACES, STAYS, STORIES, TRAINS, type Story } from
 import { active, costs, fitRooms, isAir, nightFor, rupees, stayStatus } from './engine/engine'
 import type { EatId, Idea, Member, OwnStop, PlaceId, StayId, Topic, TrainId, Trip } from './engine/types'
 import { Ticket } from './decide'
-import { addForPlanner, suggestIdea, useTrip, withIdea } from './store'
+import { addForPlanner, exploring, suggestIdea, useTrip, withIdea } from './store'
 import { Delta, Photo, Sheet, StoryLine, Thumb, photoOf } from './ui'
 
 /** Anything that can be found by exploring, whatever it is. */
@@ -41,6 +41,21 @@ function findsFor(t: Trip, topic: Topic): Find[] {
 const Icon = ({ f }: { f: Find }) => photoOf(f.item) ? <Thumb name={f.item} />
   : <span className="row-icon">{f.kind === 'ride' ? isAir(f.item as TrainId) ? <Plane size={21} /> : <TrainFront size={21} /> : f.group === 'Food' ? <Utensils size={20} /> : <MapPin size={21} />}</span>
 
+/** Sends what someone chose, and says what happened to it. */
+function submit(me: Member, topic: Topic, f: Find, note: string) {
+  const idea = { who: me.name, kind: f.kind, item: f.item, group: (f.group === 'Food' ? 'eat' : 'see') as OwnStop['group'], drop: f.on || undefined }
+  if (me.role === 'coordinator') { addForPlanner(idea); return `${f.name} ${f.on ? 'taken out' : 'added'}` }
+  suggestIdea(topic, { ...idea, note: note.trim() || (f.on ? `Can we skip ${f.name}?` : topic === 'places' ? `Can we add ${f.name}?` : `Could we take ${f.name} instead?`) })
+  return `${f.name} sent to Aarav`
+}
+
+/** The details of one thing in the plan, opened from outside the explore screen. */
+export function FindSheet({ me, topic, item, onClose }: { me: Member; topic: Topic; item: string; onClose: () => void }) {
+  const t = useTrip(), f = findsFor(t, topic).find((x) => x.item === item)
+  const sent = !!t.reviews[topic]?.ideas.some((i) => i.item === item && i.state === 'open')
+  return f ? <Detail f={f} t={t} topic={topic} planner={false} sent={sent} onClose={onClose} onSend={(x, note) => { exploring.add(me.id); submit(me, topic, x, note); onClose() }} /> : null
+}
+
 /** Search and browse everything, then suggest it. The planner uses the same screen and adds straight away. */
 export function Explore({ me, topic, onClose }: { me: Member; topic: Topic; onClose: () => void }) {
   const t = useTrip()
@@ -57,12 +72,7 @@ export function Explore({ me, topic, onClose }: { me: Member; topic: Topic; onCl
     .sort((a, b) => Number(a.on) - Number(b.on))
   const named = q.trim().replace(/^./, (c) => c.toUpperCase()), known = all.some((f) => f.name.toLowerCase() === q.trim().toLowerCase())
   const own = (): Find => ({ kind: 'own', item: named, name: named, meta: '', why: '', group: group === 'Food' ? 'Food' : 'Places', on: false, own: true })
-  const send = (f: Find, note: string) => {
-    const idea = { who: me.name, kind: f.kind, item: f.item, group: (f.group === 'Food' ? 'eat' : 'see') as OwnStop['group'], drop: f.on || undefined }
-    if (planner) addForPlanner(idea)
-    else suggestIdea(topic, { ...idea, note: note.trim() || (f.on ? `Can we skip ${f.name}?` : topic === 'places' ? `Can we add ${f.name}?` : `Could we take ${f.name} instead?`) })
-    setLast(planner ? `${f.name} ${f.on ? 'taken out' : 'added'}` : `${f.name} sent to Aarav`); setOpen(null); setQ('')
-  }
+  const send = (f: Find, note: string) => { setLast(submit(me, topic, f, note)); setOpen(null); setQ('') }
   return (
     <div className="screen explore">
       <header className="top"><button className="icon-btn" aria-label="Back" onClick={onClose}><ArrowLeft size={22} /></button><div className="grow"><h1>{TITLE[topic]}</h1></div></header>

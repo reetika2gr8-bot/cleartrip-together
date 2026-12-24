@@ -1,17 +1,14 @@
-import { useState } from 'react'
-import { Check, Lightbulb, LoaderCircle, Plane, Search, Smartphone, TrainFront } from 'lucide-react'
-import { AgentMark, AgentStrip, Top } from './agent'
+import { Check, Lightbulb, LoaderCircle, Plane, Smartphone, TrainFront } from 'lucide-react'
+import { AgentMark, Top } from './agent'
 import { EXTRAS, PLACES, STAYS, TRAINS } from './engine/data'
-import { active, costs, gapOf, isAir, rupees } from './engine/engine'
+import { active, andList, costs, gapOf, isAir, rupees } from './engine/engine'
 import type { Idea, Member, PlaceId, StayId, Topic, TrainId, Trip } from './engine/types'
 import { dayStops } from './places'
 import { Ticket } from './decide'
-import { Explore } from './explore'
-import { answerIdea, exploring, ideaName, log, looksGood, setTrip, topicName, useTrip, withIdea } from './store'
+import { answerIdea, ideaName, log, setTrip, stopName, topicName, useTrip, withIdea } from './store'
 import { Avatar, Delta, Thumb } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
-const TITLE: Record<Topic, string> = { places: 'Do the days look good?', travel: 'Is everyone fine with this?', stay: 'Is this the right hotel?' }
 const NEXT: Record<Topic, { stage: Trip['stage']; button: string }> = { places: { stage: 'next-travel', button: 'Finalise the itinerary' }, travel: { stage: 'next-stay', button: 'Finalise the travel' }, stay: { stage: 'plan', button: 'Finalise the hotel' } }
 
 /** The part of the trip under review, small enough to read on a phone in one look. */
@@ -49,6 +46,8 @@ export function GroupReview({ topic, openFriend }: { topic: Topic; openFriend: (
   const replied = friends.filter((m) => r.ok.includes(m.id) || r.ideas.some((i) => i.who === m.name)).length
   const open = r.ideas.filter((i) => i.state === 'open'), all = replied === friends.length
   const next = NEXT[topic]
+  const loved = Object.entries(r.loves ?? {}), fans = [...new Set(loved.flatMap(([, who]) => who))]
+  const loves = fans.map((who): [string, string[]] => [who, loved.filter(([, w]) => w.includes(who)).map(([id]) => stopName(id))])
   const finish = () => setTrip((x) => log({ ...x, stage: next.stage, ...(topic === 'stay' ? { version: x.version } : {}) }, 'Aarav', `finalised the ${topicName(x, topic)}`))
   return (
     <div className="screen">
@@ -60,8 +59,9 @@ export function GroupReview({ topic, openFriend }: { topic: Topic; openFriend: (
             <div className="reason"><AgentMark size={20} /><div><b>{nameOf2(i)} {k.delta !== null && <Delta value={k.delta} />}</b> {k.text}{k.fits && <span className="good"> Still within budget.</span>}</div></div>
             <div className="row">{known && <button className="btn ghost" onClick={() => answerIdea(topic, i.id, false)}>{i.drop ? 'Keep it' : 'Not now'}</button>}<button className="btn grow" onClick={() => answerIdea(topic, i.id, known)}>{!known ? 'Okay' : i.drop ? 'Take it out' : i.kind === 'ride' || i.kind === 'stay' ? 'Switch to it' : 'Add it'}</button></div></section>
         ) : <p key={i.id} className={'idea-done ' + i.state}><Avatar name={i.who} /><span><b>{nameOf2(i)}</b> {i.state === 'added' ? i.drop ? 'is done' : 'is in the plan now' : `${i.drop ? 'was turned down' : 'left out'}, and Clara told ${i.who}`}</span></p> })}
+        {loves.length > 0 && <section><h2>What they love</h2>{loves.map(([who, items]) => <p key={who} className="idea-done added"><Avatar name={who} /><span>{who} loves <b>{andList(items)}</b></span></p>)}</section>}
         <section><h2>Your friends</h2><ul className="replies">{friends.map((m) => <Place key={m.id} who={m} t={t} topic={topic} />)}</ul></section>
-        <section><h2>What they see</h2><Summary t={t} topic={topic} /></section>
+        <section><h2>What they're checking</h2><Summary t={t} topic={topic} /></section>
         <p className="hint">Replies are simulated. Zoya's phone is real, so you can answer from there.</p>
       </div>
       <div className="dock">
@@ -73,29 +73,3 @@ export function GroupReview({ topic, openFriend }: { topic: Topic; openFriend: (
   )
 }
 const nameOf2 = (i: Idea) => { const s = ideaName(i); return s[0].toUpperCase() + s.slice(1) }
-
-/** A friend's side: look, say it's good, or explore everything and suggest a change. */
-export function FriendReview({ me, topic }: { me: Member; topic: Topic }) {
-  const t = useTrip()
-  const [picking, setPicking] = useState(false)
-  const r = t.reviews[topic] ?? { ok: [], ideas: [] }
-  const ok = r.ok.includes(me.id), mine = r.ideas.filter((i) => i.who === me.name), others = r.ideas.filter((i) => i.who !== me.name)
-  if (picking) return <Explore me={me} topic={topic} onClose={() => setPicking(false)} />
-  return (
-    <div className="screen">
-      <div className="scroll">
-        <p className="kicker live"><i /> Live</p>
-        <h1>{TITLE[topic]}</h1>
-        <p className="muted">Aarav asked you to check this before it's final.</p>
-        <Summary t={t} topic={topic} />
-        <div className="friend-agent"><AgentStrip state="done" text={`${rupees(costs(t).each)} each for the whole trip, so far`} /></div>
-        {mine.map((i) => <p key={i.id} className={'idea-done ' + i.state}><Avatar name={me.name} /><span><b>{nameOf2(i)}</b> {i.state === 'open' ? 'sent to Aarav' : i.state === 'added' ? i.drop ? 'is done' : 'is in the plan now' : "didn't make it this time"}</span></p>)}
-        {others.length > 0 && <section><h2>From your friends</h2>{others.map((i) => <p key={i.id} className={'idea-done ' + i.state}><Avatar name={i.who} /><span>{i.who} suggested <b>{ideaName(i)}</b>{i.state === 'added' ? '. Aarav said yes' : i.state === 'declined' ? '. Not this time' : ''}</span></p>)}</section>}
-      </div>
-      <div className="dock">
-        <button className={'btn ' + (ok ? 'done' : '')} disabled={ok} onClick={() => looksGood(topic, me.id)}>{ok ? <><Check size={18} /> You said it looks good</> : 'Looks good to me'}</button>
-        <button className="btn ghost" onClick={() => { exploring.add(me.id); setPicking(true) }}><Search size={17} /> Explore and suggest a change</button>
-      </div>
-    </div>
-  )
-}

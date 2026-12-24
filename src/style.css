@@ -245,3 +245,12 @@ details{font-size:12.5px;color:var(--muted)}summary{cursor:pointer;min-height:34
 .own-add{display:flex;align-items:center;gap:12px;width:100%;padding:14px;border:1.5px dashed #aab4bc;border-radius:13px}.own-add b,.own-add small{display:block}.own-add b{overflow-wrap:anywhere}.own-add small{color:var(--muted);font-size:13px}.own-add svg{flex:none}
 .sent{display:flex;gap:7px;align-items:center;font-size:14.5px}.sent svg{flex:none}.find-note{display:grid;gap:7px;font-size:14px;font-weight:600}.find-note textarea{border:1px solid #cfd6dc;border-radius:12px;padding:10px 12px;font-size:16px;font-weight:400;resize:none}
 @media (max-width:350px){.explore-find .chips{gap:5px}.explore-find .chip{font-size:13px}}
+/* A friend looks at the plan */
+.friend-look{padding-top:0;gap:18px}.friend-look .hero .photo{height:250px}.friend-look .hero.low .photo{height:190px}.friend-look .hero h1{font-size:30px;line-height:1.12;margin:0;letter-spacing:-.03em}.big-ask{font-size:17px;line-height:1.4}
+.at-glance{display:flex;margin:0;border-block:1px solid var(--line);padding:12px 0}.at-glance div{flex:1;display:flex;flex-direction:column-reverse}.at-glance dt{font-size:13px;color:var(--muted)}.at-glance dd{margin:0;font-size:20px;font-weight:650;letter-spacing:-.02em}
+.trip-day header h2{font-size:20px}.trip-day header p{font-size:14px;color:var(--muted);margin-top:2px}.trip-day ol{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.trip-stop{position:relative;border-bottom:1px solid #edf0f2}.trip-stop:last-child{border:0}.stop-main{display:flex;gap:13px;width:100%;padding:13px 50px 13px 13px;align-items:flex-start}.trip-stop .thumb,.trip-stop .row-icon{width:72px;height:72px;flex:none;border-radius:11px}.trip-stop time,.trip-stop b,.trip-stop small,.stop-why{display:block}.trip-stop time{font-size:13px;color:var(--muted)}.trip-stop b{font-size:16px;line-height:1.3}.trip-stop small{font-size:13px;color:var(--muted);line-height:1.4}.trip-stop small.good{color:var(--green)}.stop-why{font-size:14px;line-height:1.4;margin-top:3px}
+.trip-stop.big .photo{height:178px}.love{position:absolute;right:5px;top:7px;width:44px;height:44px;display:grid;place-items:center;color:#7d858c}.trip-stop.big .love{top:185px}.love.on{color:#ff4f17}
+.friend-look .booking header{justify-content:space-between}
+.friend-look>*{flex-shrink:0}.trip-day ol{min-height:max-content}
+.scroll:has(>.hero:first-child){padding-top:0}.friend-look .booking header .fare{flex:none}
