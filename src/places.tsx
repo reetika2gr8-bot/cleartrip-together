@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Coffee, Plus, RefreshCw, Users, Utensils, X } from 'lucide-react'
+import { Check, Coffee, ExternalLink, Plus, RefreshCw, Users, Utensils, X } from 'lucide-react'
 import { DATES, EATS, FITS, PLACES, SET_ASIDE, STORIES, WISHES } from './engine/data'
 import { active, costs, itinerary, nameOf, rupees, suggest, toggle } from './engine/engine'
 import type { EatId, PlaceId, Trip, Wish } from './engine/types'
 import { AgentMark, Thinking, Top, Worked, useThinking, type Step } from './agent'
 import { agentLog, askFriends, log, setTrip, useTrip } from './store'
-import { MapSketch, Photo, Sheet, StoryLine } from './ui'
+import { MapSketch, Photo, Sheet, StoryLine, Thumb } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
 
@@ -60,6 +60,18 @@ function EatCard({ t, id }: { t: Trip; id: EatId }) {
   )
 }
 
+/** Everything not picked, kept short so the picks stay the main thing. */
+function MoreRow({ t, id }: { t: Trip; id: PlaceId | EatId }) {
+  const e = isEat(id) ? EATS[id] : null, p = isEat(id) ? null : PLACES[id], on = [...t.places, ...t.eats].includes(id)
+  const blocked = !on && !!e?.near && !t.places.includes(e.near), story = (e ? e.stories : p && STORIES[id as PlaceId])?.[0]
+  return (
+    <article className="more-row">{p ? <Thumb name={id} /> : <span className="row-icon"><Utensils size={21} /></span>}
+      <div className="grow"><b>{nameOf(id)}</b><small>{e ? `${e.what} · about ${rupees(e.cost)} each` : `${p!.distance} · ${hours(p!.driveMins)} return drive`}</small><p>{(e ?? p)!.why}{(e ?? p)!.watch ? ` ${(e ?? p)!.watch}.` : ''}</p>
+        {story && <a href={story.url} target="_blank" rel="noreferrer">{story.site} <ExternalLink size={12} /></a>}</div>
+      <Toggle on={on} name={nameOf(id)} disabled={blocked} onClick={() => change(id)} /></article>
+  )
+}
+
 export function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => void }) {
   const t = useTrip()
   const d = DATES[t.date ?? 'feb'], ids = Object.keys(PLACES) as PlaceId[], eats = Object.keys(EATS) as EatId[]
@@ -94,7 +106,7 @@ export function Places({ failNext, onFailed }: { failNext: boolean; onFailed: ()
           <h2>Where to eat</h2>
           <div className="place-grid">{mine.eats.map((e) => <EatCard key={e} t={t} id={e} />)}</div>
           <h2>More you could add</h2>
-          <div className="place-grid">{ids.filter((p) => !mine.places.includes(p)).map((p) => <PlaceCard key={p} t={t} id={p} />)}{eats.filter((e) => !mine.eats.includes(e)).map((e) => <EatCard key={e} t={t} id={e} />)}</div>
+          <div className="more-list">{[...ids.filter((p) => !mine.places.includes(p)), ...eats.filter((e) => !mine.eats.includes(e))].map((id) => <MoreRow key={id} t={t} id={id} />)}</div>
           <section className="aside"><h2>What I left out</h2>{SET_ASIDE.map((s) => <p key={s.name}><b>{s.name}.</b> {s.reason}</p>)}</section>
         </>}
       </div>
