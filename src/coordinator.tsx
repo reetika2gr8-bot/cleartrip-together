@@ -314,7 +314,6 @@ function DropOut({ id }: { id: string }) {
   ]
   const { step, ready, seconds, skip } = useThinking('dropout-' + m.id, steps.length, 1500)
   const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: `approved Clara's fix after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
-  const max = Math.max(stuck, costs(t).each, p.after)
   return (
     <div className="screen">
       <Top title={`${m.name} can't make it`} onBack={() => setTrip((x) => ({ ...x, stage: 'plan', dropoutDone: true }))}
@@ -322,8 +321,8 @@ function DropOut({ id }: { id: string }) {
       <div className="scroll">
         <div className="incoming"><Avatar name={m.name} /><p>“So sorry, my leave got cancelled. You all go ahead!”<small>Sample message. Nothing is booked yet, so there's no cancellation fee.</small></p></div>
         {!ready ? <Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /> : <>
-          <div className="bars" aria-label="Cost per person">{[['Before', costs(t).each, ''], ['If nothing changes', stuck, over ? 'bad' : ''], ['With my fix', p.after, 'good']].map(([l, v, c]) => (
-            <div key={l as string} className={'bar-row ' + c}><span>{l}</span><i style={{ width: `${((v as number) / max) * 100}%` }}><b>{rupees(v as number)}</b></i></div>))}</div>
+          <table className="rise"><caption>Cost for each person</caption>
+            <tbody>{([['Before', costs(t).each], ['If nothing changes', stuck], ['With my fix', p.after]] as const).map(([l, v]) => <tr key={l}><th scope="row">{l}</th><td>{rupees(v)}</td></tr>)}</tbody></table>
           <p className="why"><span>What happened</span>The stay and car cost the same with fewer people sharing.{over ? ` That puts the plan ${rupees(over)} over your budget.` : ''}</p>
           <h2>{p.gap ? 'The closest I can get' : 'My smallest fix'}</h2>
           <ul className="diff">{p.changed.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div><s>{r.before}</s><b>{r.after}</b></div></li>)}</ul>
@@ -375,7 +374,7 @@ function Review() {
     <div className="screen">
       <Top title="Review and book" onBack={busy ? undefined : () => go('plan')} agent={status} />
       <div className="scroll">
-        <div className="card total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'ny'].short} · {rupees(c.total)} in total</p></div>
+        <div className="total"><div><strong><Money value={c.each} /></strong> each</div><p>{active(t).length} friends · {DATES[t.date ?? 'ny'].short} · {rupees(c.total)} in total</p></div>
         <h2>Booked here</h2>
         <ul className="book-list">
           <li><span className="state">{t.booking.train === 'held' ? <Check size={18} className="ok-text" /> : phase === 'train' ? <LoaderCircle className="spin" size={18} /> : <i />}</span><div className="grow"><b>{TRAINS[t.train].trip}, both ways</b><p>{t.booking.train === 'held' ? "Seats held. They won't be booked twice" : `${active(t).length} seats each way, ${TRAINS[t.train].name}`}</p></div><b>{rupees(c.lines[0].total)}</b></li>
