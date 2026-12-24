@@ -1,4 +1,4 @@
-import { CARS, DATES, DAYS, DESTS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS, WISHES } from './data'
+import { CARS, DATES, DAYS, DESTS, MEALS_PER_DAY, NIGHTS, NAMES, PERMIT, PLACES, STAYS, TRAINS } from './data'
 import type { CarId, CostLine, DestId, DiffRow, Member, PlaceId, Proposal, StayId, TrainId, Trip, Wish } from './types'
 
 export const rupees = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN')
@@ -8,14 +8,13 @@ export const active = (t: Trip) => t.members.filter((m) => m.status === 'in')
 export function makeMembers(n: number): Member[] {
   return NAMES.slice(0, n).map((name, i) => ({
     id: name.toLowerCase(), name, role: i === 0 ? 'coordinator' : 'viewer', asksToHelp: false,
-    responded: i === 0, freeDates: ['jan', 'feb'], limit: null, food: 'No preference', wishes: i === 0 ? ['views', 'stars'] : [], been: [],
     status: 'in', approvedVersion: 0, seenVersion: 0,
   }))
 }
 
 export function newTrip(size = 6): Trip {
   return {
-    version: 1, stage: 'home', chatStep: 'empty', prompt: '', wants: { where: [], date: null, sure: [] }, destination: null, pace: 'relaxed', date: null,
+    version: 1, stage: 'home', chatStep: 'empty', prompt: '', wants: { where: [], sure: [] }, budget: null, wishes: [], food: [], been: [], shared: false, destination: null, pace: 'relaxed', date: null,
     members: makeMembers(size),
     shortlist: ['sunrise', 'reiek', 'durtlang', 'stars', 'temple', 'hmuifang', 'vantawng'],
     places: [], planName: '', stay: 'hillcrest', rooms: fitRooms('hillcrest', size)!, car: fitCar(size),
@@ -61,9 +60,8 @@ export function costs(t: Trip): { lines: CostLine[]; total: number; each: number
   return { lines, total, each: Math.ceil(total / n), bookable: lines.filter((l) => l.bookable).reduce((a, l) => a + l.total, 0) }
 }
 
-export const lowestLimit = (t: Trip) => Math.min(...active(t).map((m) => m.limit ?? Infinity))
-export const gapOf = (t: Trip) => Math.max(0, costs(t).each - lowestLimit(t))
-export const overCount = (t: Trip) => active(t).filter((m) => m.limit !== null && m.limit < costs(t).each).length
+/** Rupees per person above the budget, 0 when there is none. */
+export const gapOf = (t: Trip) => Math.max(0, costs(t).each - (t.budget ?? Infinity))
 export const driveHours = (t: Trip) => Math.round(((120 + t.places.reduce((a, p) => a + PLACES[p].driveMins, 0)) / 60) * 2) / 2
 export const fits = (t: Trip) => {
   const n = active(t).length
@@ -72,7 +70,7 @@ export const fits = (t: Trip) => {
 export const allConfirmed = (t: Trip) => active(t).every((m) => m.role === 'coordinator' || m.approvedVersion >= t.version)
 
 export function readyToBook(t: Trip): string | null {
-  if (gapOf(t) > 0) return `The plan is ${rupees(gapOf(t))} over one traveller's limit`
+  if (gapOf(t) > 0) return `The plan is ${rupees(gapOf(t))} over your budget`
   if (!fits(t)) return 'The rooms or car are too small for the group'
   if (t.soldOut.includes(t.stay)) return 'The stay has sold out'
   if (!STAYS[t.stay].bookable) return `${STAYS[t.stay].name} can't be booked on Cleartrip`
@@ -144,9 +142,8 @@ export function itinerary(t: Trip): { day: string; title: string; main?: boolean
   ]
 }
 
-// ---------- What friends asked for ----------
+// ---------- What the coordinator asked for ----------
 
-const EASY_HOURS = 8
 export const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`)
 
 export function wishMet(t: Trip, w: Wish): boolean {
@@ -157,36 +154,19 @@ export function wishMet(t: Trip, w: Wish): boolean {
     case 'trek': return has('reiek')
     case 'falls': return has('vantawng')
     case 'culture': return has('temple')
-    case 'rest': return driveHours(t) <= EASY_HOURS
   }
 }
-export const askedFor = (t: Trip, w: Wish) => active(t).filter((m) => m.wishes.includes(w)).map((m) => m.name)
-/** One row for each thing somebody asked for, with who asked and whether this plan has it. */
-export const wishRows = (t: Trip) => (Object.keys(WISHES) as Wish[]).map((w) => ({ wish: w, who: askedFor(t, w), met: wishMet(t, w) })).filter((r) => r.who.length)
-export const askers = (t: Trip) => active(t).filter((m) => m.wishes.length)
-/** People who get at least one of the things they asked for. */
-export const gotSomething = (t: Trip) => askers(t).filter((m) => m.wishes.some((w) => wishMet(t, w)))
+/** One row for each thing asked for, with whether this plan has it. */
+export const wishRows = (t: Trip) => t.wishes.map((w) => ({ wish: w, met: wishMet(t, w) }))
 /** Wishes that were in the plan before a change and are gone after it. */
 export const lostWishes = (a: Trip, b: Trip) => wishRows(b).filter((r) => !r.met && wishMet(a, r.wish))
 
-/** Easy days and the waterfall can't both happen, so say who wants which and how to settle it. */
-export function tasteClash(t: Trip, easy: Trip) {
-  const rest = askedFor(t, 'rest'), falls = askedFor(t, 'falls')
-  if (!rest.length || !falls.length) return null
-  const leftOut = active(t).filter((m) => m.wishes.includes('falls') && !m.wishes.some((w) => w !== 'falls' && wishMet(easy, w))).map((m) => m.name)
-  const stillGet = active(t).filter((m) => m.wishes.includes('falls') && !leftOut.includes(m.name))
-    .map((m) => ({ name: m.name, gets: andList(m.wishes.filter((w) => w !== 'falls' && wishMet(easy, w)).map((w) => WISHES[w].short)) }))
-  return { rest, falls, leftOut, stillGet }
-}
-
-/** How well a destination suits this group. Someone having been there counts most. */
+/** How well a destination suits this group. Having been there already counts most. */
 export function destFit(t: Trip, id: DestId) {
-  const d = DESTS[id]
-  const been = active(t).filter((m) => m.been.includes(id)).map((m) => m.name)
-  const rows = wishRows(t).map((r) => ({ ...r, met: d.offers.includes(r.wish) }))
-  const people = askers(t).filter((m) => m.wishes.some((w) => d.offers.includes(w))).length
+  const d = DESTS[id], been = t.been.includes(id)
+  const rows = t.wishes.map((wish) => ({ wish, met: d.offers.includes(wish) }))
   const each = d.each ?? costs(planFor(t, 'Scenic Escape')).each
-  return { been, rows, people, of: askers(t).length, each, over: Math.max(0, each - lowestLimit(t)), score: rows.reduce((a, r) => a + (r.met ? r.who.length : 0), 0) - been.length * 2 }
+  return { been, rows, each, over: Math.max(0, each - (t.budget ?? Infinity)), score: rows.filter((r) => r.met).length - (been ? 2 : 0) }
 }
 
 // ---------- The stay's answers ----------
@@ -205,8 +185,7 @@ export function stayAnswers(t: Trip, id: StayId): { q: string; a: string; reply:
   const d = DATES[t.date ?? 'feb'].days
   const nights = `${d[1].split(' ')[1]} and ${d[2].slice(4)}`
   const night = rupees(rooms.doubles * s.double + rooms.triples * s.triple)
-  const foods = [...new Set(active(t).map((m) => m.food).filter((f) => f !== 'No preference'))]
-  const food = foods.length ? foods.map((f) => `${f} dinner for ${andList(active(t).filter((m) => m.food === f).map((m) => m.name))}?`).join(' ') : 'Dinner at the stay?'
+  const food = t.food.length ? `${andList(t.food)} dinner?` : 'Dinner at the stay?'
   if (id === 'lodge') return [{ q: `Rooms for ${n} on ${nights}?`, a: 'Called twice, nobody picked up', reply: 'none' }, { q: 'Can it be booked here?', a: 'No, only at the lodge itself', reply: 'none' }]
   if (id === 'tlangview') return [
     { q: `Rooms for ${n} on ${nights}?`, a: ok ? `Yes, ${roomText(rooms)}` : 'Shown as free, no reply yet', reply: ok ? 'yes' : 'part' },
@@ -265,7 +244,7 @@ function refit(t: Trip, stay: StayId = t.stay): Partial<Trip> | null {
  * then the lowest cost. Resizing rooms and car counts as no disruption: the stay, trains and
  * places stay as people agreed them.
  */
-export function findOptions(t: Trip, target = lowestLimit(t)): { within: Proposal[]; closest: Proposal; tried: number } {
+export function findOptions(t: Trip, target = t.budget ?? Infinity): { within: Proposal[]; closest: Proposal; tried: number } {
   const locked = (p: string) => (t.locks as string[]).includes(p)
   const stays = (Object.keys(STAYS) as StayId[]).filter((s) => !t.soldOut.includes(s) && STAYS[s].bookable && (s === t.stay || !locked('stay')))
   const trains: TrainId[] = locked('train') || t.booking.train === 'held' ? [t.train] : [...new Set<TrainId>([t.train, 'ac3', 'sleeper'])]

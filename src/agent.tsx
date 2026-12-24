@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, CircleAlert } from 'lucide-react'
 import { DATES, STAYS, TRAINS } from './engine/data'
-import { active, costs, askers, driveHours, gapOf, gotSomething, rupees, stayStatus } from './engine/engine'
+import { active, costs, driveHours, gapOf, rupees, stayStatus, wishMet } from './engine/engine'
 import { phrases } from './engine/intent'
 import type { AgentState, Trip } from './engine/types'
 import { setTrip } from './store'
@@ -78,12 +78,12 @@ export const ReadText = ({ text }: { text: string }) => {
 export function planSteps(t: Trip): Step[] {
   const d = DATES[t.date ?? 'feb'], gap = gapOf(t), n = active(t).length
   return [
-    ['Dates', `${active(t).filter((m) => m.freeDates.includes(t.date ?? 'feb')).length} of ${n} are free on ${d.short}. ${d.moon}`],
-    ...(askers(t).length ? [['Wishes', `${gotSomething(t).length} of ${askers(t).length} people get something they asked for`] as Step] : []),
+    ['Dates', `${d.label}. ${d.moon}`],
+    ...(t.wishes.length ? [['Wishes', `${t.wishes.filter((w) => wishMet(t, w)).length} of ${t.wishes.length} are in the plan`] as Step] : []),
     ['Getting there', `${TRAINS[t.train].trip}, ${rupees(TRAINS[t.train].fare)} each both ways`],
     ['Driving', `About ${driveHours(t)} hours across three days, for ${t.places.length} stops`],
     ['Stay', `${STAYS[t.stay].name}: ${t.rechecking ? 'asking about the rooms' : stayStatus(t, t.stay).text.toLowerCase()}`],
     ['Cost', `${rupees(costs(t).total)} split between ${n}, with ${rupees(t.buffer)} each set aside`],
-    ['Limits', gap ? `${rupees(gap)} over one traveller's limit` : 'Inside every limit friends have shared'],
+    ['Budget', gap ? `${rupees(gap)} over` : t.budget ? `Within ${rupees(t.budget)} each` : 'None set'],
   ]
 }

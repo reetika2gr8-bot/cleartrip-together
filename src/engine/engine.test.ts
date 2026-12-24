@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { active, destFit, itinerary, lostWishes, stayAnswers, stayStatus, tasteClash, wishMet, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
+import { active, destFit, itinerary, lostWishes, stayAnswers, stayStatus, wishMet, allConfirmed, costs, driveHours, findOptions, fits, gapOf, makeMembers, merge, newTrip, planFor, readyToBook, swapStay, swapTrain, togglePlace, without } from './engine'
+import type { Trip } from './types'
 import { ask, phrases, sentence, understand } from './intent'
-import { SAMPLE_REPLIES, STARTER } from './data'
+import { STARTER } from './data'
 
 const base = () => {
   const t = newTrip(6)
   t.date = 'feb'
-  t.members.find((m) => m.id === 'zoya')!.limit = 9000
+  t.budget = 9000
   return planFor(t, 'Scenic Escape')
 }
 
@@ -62,7 +63,7 @@ describe('rules', () => {
     t.members.forEach((m) => (m.approvedVersion = 1))
     expect(allConfirmed(t)).toBe(true)
     expect(readyToBook(t)).toBeNull()
-    expect(readyToBook(planFor(t, 'Explore More'))).toMatch(/limit/)
+    expect(readyToBook(planFor(t, 'Explore More'))).toMatch(/budget/)
   })
   it('totals always equal the sum of the lines, for every group size', () => {
     for (let n = 4; n <= 8; n++) {
@@ -92,16 +93,19 @@ describe('rules', () => {
 
 describe('understanding text', () => {
   it('reads the starter prompt', () => {
-    expect(understand(STARTER)).toMatchObject({ size: 6, days: 3, named: ['aizawl', 'nongjrong'], origin: 'Guwahati', pace: 'relaxed' })
+    expect(understand(STARTER)).toMatchObject({ size: 6, date: 'feb', limit: 9000, named: ['aizawl', 'nongjrong'], been: ['nongjrong'], wishes: ['views', 'stars'], food: ['Vegetarian'], origin: 'Guwahati', pace: 'relaxed', small: false })
   })
   it('notices trips too small for the demo plan', () => {
     for (const x of ['a solo trip to Aizawl', 'two of us, 3 days', 'with my wife to Aizawl']) expect(understand(x).small).toBe(true)
     expect(understand(STARTER).small).toBe(false)
   })
   it('reads tapped answers the same way as typed ones', () => {
-    const tapped = sentence({ where: ['aizawl', 'haflong'], date: 'feb', people: 5, limit: 9000 })
-    expect(understand(tapped)).toMatchObject({ named: ['aizawl', 'haflong'], date: 'feb', size: 5, limit: 9000, small: false })
-    expect(understand(sentence({ where: 'any', date: 'any', people: null, limit: 'any' }))).toMatchObject({ named: [], date: null, size: null, limit: null, destination: null })
+    const tapped = sentence({ where: ['aizawl', 'haflong'], date: 'feb', people: 5, limit: 9000, wishes: ['views', 'falls'], extra: { food: ['Vegetarian', 'Jain'], been: ['nongjrong'] } })
+    expect(understand(tapped)).toMatchObject({ named: ['aizawl', 'haflong'], date: 'feb', size: 5, limit: 9000, small: false, wishes: ['views', 'falls'], food: ['Vegetarian', 'Jain'], been: ['nongjrong'] })
+    expect(understand(sentence({ where: 'any', date: null, people: null, limit: 'any', wishes: 'any', extra: null }))).toMatchObject({ named: [], date: null, size: null, limit: null, destination: null })
+  })
+  it('does not take a past trip for a place to go', () => {
+    expect(understand('eight of us, some have been to Haflong')).toMatchObject({ named: [], been: ['haflong'], destination: null })
   })
   it('says which dates it has no prices for', () => {
     expect(understand('Aizawl, 23-25 Jan')).toMatchObject({ date: 'jan', otherDate: null })
@@ -120,7 +124,7 @@ describe('what the agent shows of its work', () => {
   it('marks only the words it used and keeps the message intact', () => {
     const p = phrases(STARTER)
     expect(p.map((x) => x.text).join('')).toBe(STARTER)
-    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', 'three days', 'Aizawl', 'Nongjrong', 'from Guwahati', 'sunrise', 'stars', 'without much driving']))
+    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', '5–7 February', '₹9,000', 'Aizawl', 'Nongjrong', 'from Guwahati', 'been to Nongjrong', 'sunsets', 'stars', 'not long drives', 'vegetarian']))
     expect(phrases('hello there').some((x) => x.hit)).toBe(false)
   })
   it('reports how many combinations it really compared', () => {
@@ -131,16 +135,12 @@ describe('what the agent shows of its work', () => {
 })
 
 describe('choices before the plan', () => {
-  const group = () => {
-    const t = base()
-    t.members = t.members.map((m) => ({ ...m, ...SAMPLE_REPLIES[m.id], responded: true }))
-    return t
-  }
+  const group = (): Trip => ({ ...base(), wishes: ['views', 'trek'], food: ['Vegetarian'], been: ['nongjrong'] })
   it('prefers the place that is new to everyone', () => {
     const t = group()
-    expect(destFit(t, 'nongjrong').been).toEqual(['Meera', 'Lalit'])
+    expect(destFit(t, 'nongjrong').been).toBe(true)
     expect(destFit(t, 'aizawl').score).toBeGreaterThan(destFit(t, 'nongjrong').score)
-    expect(destFit(t, 'aizawl').each).toBe(8500)
+    expect(destFit(t, 'aizawl')).toMatchObject({ each: 8500, over: 0 })
   })
   it('shows what flying does to the whole trip, and can go back', () => {
     const fly = swapTrain(base(), 'flight')
@@ -157,18 +157,23 @@ describe('choices before the plan', () => {
         expect(itinerary(t).flatMap((d) => d.slots.flatMap((x) => x.place ?? [])).sort()).toEqual([...t.places].sort())
       }
   })
-  it('settles easy days against the waterfall and says who still gets what', () => {
-    const t = group()
-    expect(tasteClash(t, planFor(t, 'Scenic Escape'))).toMatchObject({ rest: ['Meera', 'Lalit'], falls: ['Dev'], leftOut: [], stillGet: [{ name: 'Dev', gets: 'a trek' }] })
-    expect(wishMet(planFor(t, 'Explore More'), 'rest')).toBe(false)
+  it('knows which plan has the waterfall', () => {
+    const t = { ...base(), wishes: ['falls' as const] }
+    expect(wishMet(planFor(t, 'Scenic Escape'), 'falls')).toBe(false)
+    expect(wishMet(planFor(t, 'Explore More'), 'falls')).toBe(true)
   })
   it('names the wish a change takes away', () => {
     const p = togglePlace(group(), 'reiek')
-    expect(lostWishes(p.base, p.next)).toMatchObject([{ wish: 'trek', who: ['Kabir', 'Dev'] }])
+    expect(lostWishes(p.base, p.next)).toMatchObject([{ wish: 'trek' }])
+  })
+  it('treats a missing budget as no limit', () => {
+    const t = { ...base(), budget: null }
+    expect(gapOf(planFor(t, 'Explore More'))).toBe(0)
+    expect(findOptions(without(t, 'kabir')).within.length).toBeGreaterThan(0)
   })
   it('asks the stay about this group, and never calls a listing confirmed', () => {
     const t = group()
-    expect(stayAnswers(t, 'hillcrest').some((x) => x.q === 'Vegetarian dinner for Meera and Lalit?')).toBe(true)
+    expect(stayAnswers(t, 'hillcrest').some((x) => x.q === 'Vegetarian dinner?')).toBe(true)
     expect(stayStatus(t, 'tlangview').check).toBe('listed')
     expect(stayStatus({ ...t, stayOk: ['tlangview'] }, 'tlangview').check).toBe('confirmed')
     expect(stayStatus({ ...t, stayOk: ['lodge'] }, 'lodge').check).toBe('unable')

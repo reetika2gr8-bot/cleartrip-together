@@ -1,15 +1,16 @@
-import { DATES, DESTS, PLACES } from './data'
-import { active, costs, driveHours, findOptions, gapOf, rupees, swapStay, stayAnswers, swapTrain, togglePlace } from './engine'
-import type { DateId, DestId, PlaceId, Proposal, Trip } from './types'
+import { DATES, DESTS, PLACES, WISHES } from './data'
+import { andList, active, costs, driveHours, findOptions, gapOf, rupees, swapStay, stayAnswers, swapTrain, togglePlace } from './engine'
+import type { DateId, DestId, PlaceId, Proposal, Trip, Wish } from './types'
 
 const WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 }
 const DATE = /\b(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|–|to)\s*\d{1,2}(?:st|nd|rd|th)?)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/i
+const WISH_WORDS: Record<Wish, RegExp> = { views: /sunrise|sunset|scenic|\bviews?\b/i, stars: /\bstars?\b|stargaz/i, trek: /\btrek|\bhik/i, falls: /waterfall/i, culture: /\blocal (?:places|culture)|temple/i }
 const num = (s: string) => WORDS[s.toLowerCase()] ?? Number(s)
 
 /** What someone can set by tapping. null means not answered, 'any' means they said they don't know yet. */
-export interface Basics { where: DestId[] | 'any' | null; date: DateId | 'any' | null; people: number | null; limit: number | 'any' | null }
+export interface Basics { where: DestId[] | 'any' | null; date: DateId | null; people: number | null; limit: number | 'any' | null; wishes: Wish[] | 'any' | null; extra: { food: string[]; been: DestId[] } | null }
 export type Field = keyof Basics
-export const EMPTY: Basics = { where: null, date: null, people: null, limit: null }
+export const EMPTY: Basics = { where: null, date: null, people: null, limit: null, wishes: null, extra: null }
 export const anySet = (b: Basics) => Object.values(b).some((v) => v !== null)
 
 export const names = (ids: DestId[]) => ids.map((d) => DESTS[d].name).join(' or ')
@@ -18,38 +19,48 @@ export const names = (ids: DestId[]) => ids.map((d) => DESTS[d].name).join(' or 
 export function sentence(b: Basics) {
   const parts = [
     b.where === 'any' ? 'Not sure where yet' : b.where && names(b.where),
-    b.date === 'any' ? 'any dates' : b.date && DATES[b.date].label,
+    b.date && DATES[b.date].label,
     b.people && `${b.people} people`,
     b.limit === 'any' ? 'no fixed budget' : b.limit && `up to ${rupees(b.limit)} each`,
   ].filter(Boolean).join(', ')
-  return parts ? parts[0].toUpperCase() + parts.slice(1) + '.' : ''
+  return [
+    parts && parts[0].toUpperCase() + parts.slice(1),
+    Array.isArray(b.wishes) && b.wishes.length > 0 && `We'd love ${andList(b.wishes.map((w) => WISHES[w].short))}`,
+    b.extra?.food.length && `${andList(b.extra.food)} food`,
+    b.extra?.been.length && `Some of us have been to ${andList(b.extra.been.map((d) => DESTS[d].name))}`,
+  ].filter(Boolean).map((x) => x + '.').join(' ')
 }
 
-export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; interests: string[]; limit: number | null; date: DateId | null; /** Dates the demo has no prices for. */ otherDate: string | null }
+export interface Understood { /** Fewer people than this demo has a plan for. */ small: boolean; named: DestId[]; size: number | null; days: number | null; destination: string | null; origin: string | null; pace: 'relaxed' | 'packed'; wishes: Wish[]; food: string[]; been: DestId[]; limit: number | null; date: DateId | null; /** Dates the demo has no prices for. */ otherDate: string | null }
 
 /** Rule-based reading of the first message. No language model is involved. */
 export function understand(text: string): Understood {
   const t = text.replace(/[’]/g, "'")
   const size = t.match(/\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+(?:of us|friends|people|travellers|travelers|persons)/i)
   const days = t.match(/\b(\d{1,2}|two|three|four|five|six|seven)[\s-]*days?/i)
-  const to = t.match(/\bto\s+([A-Z][a-z]+)/)
   const from = t.match(/\bfrom\s+([A-Z][a-z]+)/)
   const limit = t.match(/(?:₹|rs\.?|inr|under|below|budget(?: of| is)?)\s*₹?\s*(\d[\d,]*)\s*(k)?/i)
   const when = t.match(DATE)
   const date = !when ? null : /jan/i.test(when[2]) && when[1] === '23' ? 'jan' : /feb/i.test(when[2]) && Number(when[1]) === 5 ? 'feb' : null
-  const interests = (['sunrise', 'sunset', 'stargazing', 'scenic', 'food', 'trek'] as const).filter((i) => new RegExp(i.replace('stargazing', 'star'), 'i').test(t))
+  const wishes = (Object.keys(WISH_WORDS) as Wish[]).filter((w) => WISH_WORDS[w].test(t))
+  // "Been to Nongjrong" is about the past, so it doesn't count as asking to go there.
+  const past = t.match(/\bbeen to ([^.!?]*)/i)
+  const plans = past ? t.replace(past[0], '') : t
+  const to = plans.match(/\bto\s+([A-Z][a-z]+)/)
+  const inText = (x: string) => (Object.keys(DESTS) as DestId[]).filter((d) => x.toLowerCase().includes(d))
   return {
     small: (size !== null && num(size[1]) < 4) || /\b(solo|alone|just me|by myself|just the two|couple|my (?:wife|husband|partner|girlfriend|boyfriend))\b/i.test(t),
-    named: (Object.keys(DESTS) as DestId[]).filter((d) => t.toLowerCase().includes(d)),
+    named: inText(plans), been: past ? inText(past[1]) : [], wishes,
+    food: [/\bveg(?:etarian)?\b/i.test(t) && 'Vegetarian', /\bjain\b/i.test(t) && 'Jain', /\bhalal\b/i.test(t) && 'Halal'].filter((x): x is string => !!x),
     size: size ? num(size[1]) : null, days: days ? num(days[1]) : null,
-    destination: to ? to[1] : /aizawl/i.test(t) ? 'Aizawl' : null, origin: from ? from[1] : /guwahati/i.test(t) ? 'Guwahati' : null,
-    pace: /packed|as much as|cover everything|adventur/i.test(t) ? 'packed' : 'relaxed', interests,
+    destination: to ? to[1] : /aizawl/i.test(plans) ? 'Aizawl' : null, origin: from ? from[1] : /guwahati/i.test(t) ? 'Guwahati' : null,
+    pace: /packed|as much as|cover everything|adventur/i.test(t) ? 'packed' : 'relaxed',
     limit: limit ? Number(limit[1].replace(/,/g, '')) * (limit[2] ? 1000 : 1) : null,
     date, otherDate: when && !date ? when[0] : null,
   }
 }
 
-const PHRASE = /(\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrise\b|\bsunset\b|\bstar\w*|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
+const PHRASE = /(\b\d{1,2}(?:\s*[-–]\s*\d{1,2})? (?:January|February)\b|\b(?:\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[\s-]+(?:of us|friends|people|travellers|travelers|persons|days?)\b|\b(?:to|from) [A-Z][a-z]+|\baizawl\b|\bnongjrong\b|\bhaflong\b|\bguwahati\b|\bsunrises?\b|\bsunsets?\b|\bstar\w*|\bwaterfalls?\b|\blocal places\b|\bveg(?:etarian)?\b|\bjain\b|\bhalal\b|\bnot long drives\b|\bbeen to [A-Z][a-z]+|\bscenic(?: places)?\b|\bfood\b|\btrek\w*|don't want to spend most of our trip travelling|without much driving|\bpacked\b|\bcover everything\b|\badventur\w*|(?:₹|\brs\.?|\bunder|\bbelow|\bbudget(?: of| is)?)\s*₹?\s*\d[\d,]*k?)/i
 
 /** Splits a message into plain text and the parts the agent picked up. */
 export const phrases = (text: string) => text.split(new RegExp(PHRASE, 'gi')).map((x, i) => ({ text: x, hit: i % 2 === 1 })).filter((x) => x.text)
@@ -91,6 +102,6 @@ export function ask(t: Trip, raw: string): Answer {
     if (south.length) return { text: `Skipping ${PLACES[south[south.length - 1]].name} saves the most driving.`, proposal: togglePlace(t, south[south.length - 1]) }
     return { text: `It's already an easy pace, with about ${driveHours(t)} hours of driving across three days.` }
   }
-  if (/why/.test(q)) return { text: `I picked this because you wanted views without long drives. It has about ${driveHours(t)} hours of driving, and ${gapOf(t) ? `it's ${rupees(gapOf(t))} over one traveller's limit.` : "everyone is within their limit."}` }
+  if (/why/.test(q)) return { text: `I picked this because you wanted views without long drives. It has about ${driveHours(t)} hours of driving, and ${gapOf(t) ? `it's ${rupees(gapOf(t))} over your budget.` : "it's within your budget."}` }
   return { text: "I didn't catch that. In this demo I can change cost, places, the stay, the train or who's coming.", chips: ['Make it cheaper', 'Skip Reiek', 'Add Hmuifang', 'Show another stay'] }
 }

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { SAMPLE_REPLIES, STAYS } from './engine/data'
+import { STAYS } from './engine/data'
 import { active, costs, merge, newTrip, stayStatus } from './engine/engine'
 import type { Member, Proposal, Trip } from './engine/types'
 
 // One trip record shared by every phone on the page and every tab in this browser.
 // The storage event keeps tabs in step. There is no server.
-const KEY = 'group-trip-v4'
+const KEY = 'group-trip-v5'
 
 function load(): Trip {
   try {
@@ -68,18 +68,8 @@ function finishRoomCheck() {
   later(2600, () => setTrip((t) => (t.rechecking ? log({ ...t, rechecking: false, stayOk: [...new Set([...t.stayOk, t.stay])] }, STAYS[t.stay].name, 'confirmed the rooms') : t)))
 }
 
-export function reply(id: string, values?: Partial<Member>) {
-  setTrip((t) => {
-    const m = t.members.find((x) => x.id === id)
-    if (!m || (m.responded && !values)) return t
-    return log(patchMember(t, id, { ...SAMPLE_REPLIES[id], ...values, responded: true }), m.name, m.responded ? 'updated their details' : 'added their details')
-  })
-}
-
-/** Friends answer one by one. Zoya is left for the reviewer to fill in by hand. */
-export function simulateReplies() {
-  active(trip).filter((m) => !m.responded && m.id !== 'zoya').forEach((m, i) => later(700 + i * 750, () => reply(m.id)))
-}
+/** Friends get the link. From here on they can see everything that changes. */
+export const shareTrip = () => setTrip((t) => (t.shared ? t : log({ ...t, shared: true }, 'Aarav', 'shared the trip')))
 
 export const confirmPlan = (id: string) =>
   setTrip((t) => {
@@ -89,7 +79,7 @@ export const confirmPlan = (id: string) =>
   })
 
 export function askToConfirm() {
-  setTrip((t) => log({ ...t, askedToConfirm: true }, 'Aarav', 'asked everyone to confirm'))
+  setTrip((t) => log({ ...t, askedToConfirm: true, shared: true }, 'Aarav', 'asked everyone to confirm'))
   simulateConfirmations()
 }
 
@@ -101,6 +91,5 @@ function simulateConfirmations() {
 }
 
 // Sample replies run on timers, so pick them up again after a reload.
-if (trip.chatStep === 'replies' || trip.chatStep === 'dated') simulateReplies()
 if (trip.askedToConfirm && trip.stage === 'review') simulateConfirmations()
 if (trip.rechecking) finishRoomCheck()

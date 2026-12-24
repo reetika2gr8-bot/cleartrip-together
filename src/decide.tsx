@@ -8,7 +8,6 @@ import { agentLog, later, log, setTrip, useTrip } from './store'
 import { Delta, Photo, StoryLine, Thumb } from './ui'
 
 const go = (stage: Trip['stage']) => setTrip((t) => ({ ...t, stage }))
-const has = (names: string[]) => (names.length === 1 ? 'has' : 'have')
 
 // ---------- Where to go ----------
 
@@ -17,10 +16,9 @@ export function Where() {
   const ids = Object.keys(DESTS) as DestId[]
   const fit = Object.fromEntries(ids.map((d) => [d, destFit(t, d)])) as Record<DestId, ReturnType<typeof destFit>>
   const best = [...ids].sort((a, b) => fit[b].score - fit[a].score)[0]
-  const been = ids.filter((d) => fit[d].been.length)
   const steps: Step[] = [
-    ['Reading what everyone asked for', fit.aizawl.of ? `${fit.aizawl.of} people told me what they'd like` : 'Nobody has asked for anything specific yet'],
-    ['Checking who has been where', been.length ? been.map((d) => `${andList(fit[d].been)} ${has(fit[d].been)} been to ${DESTS[d].name}`).join('. ') : 'All three are new to everyone who replied'],
+    ['Reading what you want', t.wishes.length ? `You'd love ${andList(t.wishes.map((w) => WISHES[w].short))}` : 'Nothing specific, so I looked at journeys and cost'],
+    ['Checking where you have been', t.been.length ? `Some of you have been to ${andList(t.been.map((d) => DESTS[d].name))}` : "You didn't mention any of these"],
     ['Comparing the journeys', 'One night asleep on a train, or hours on the road in daylight'],
     ['Estimating the cost', ids.map((d) => `${DESTS[d].name} ${rupees(fit[d].each)}`).join(', ')],
   ]
@@ -33,9 +31,9 @@ export function Where() {
   const missing = fit[best].rows.filter((r) => !r.met)
   const why = [
     cheaper && `It costs about ${rupees(fit[best].each - fit[cheaper].each)} more than ${DESTS[cheaper].name}.`,
-    fit[best].been.length ? '' : cheaper && fit[cheaper].been.length ? 'But nobody has been there.' : '',
-    fit[best].rows.length ? (missing.length ? `It has most of what your friends asked for, but not ${andList(missing.map((r) => WISHES[r.wish].short))}.` : 'It has everything your friends asked for.') : '',
-    'You also sleep through the journey.',
+    cheaper && fit[cheaper].been && !fit[best].been ? `But some of you have already been to ${DESTS[cheaper].name}.` : '',
+    fit[best].rows.length ? (missing.length ? `It doesn't have ${andList(missing.map((r) => WISHES[r.wish].short))}.` : 'It has everything you asked for.') : '',
+    best === 'aizawl' && 'You also sleep through the journey.',
   ].filter(Boolean).join(' ')
   const choose = () => setTrip((x) => log({ ...x, destination: id, stage: 'travel' }, 'Aarav', `chose ${d.name}`))
   return (
@@ -45,14 +43,14 @@ export function Where() {
         <div className="hero" key={id}><Photo name={id}>{id === best && <AiPick />}<h2>{d.name}</h2><p>{d.line}</p></Photo></div>
         <div className="dest-tabs" role="radiogroup" aria-label="Places to compare">{ids.map((x) => (
           <button key={x} role="radio" aria-checked={x === id} className={x === id ? 'on' : ''} onClick={() => setId(x)}><Thumb name={x} /><b>{DESTS[x].name}</b><small>About {rupees(fit[x].each)}</small>{t.wants.where.includes(x) && <small className="yours">Your idea</small>}</button>))}</div>
-        <p className={'been ' + (f.been.length ? 'bad' : 'good')}>{f.been.length ? <><CircleAlert size={18} /> {andList(f.been)} {has(f.been)} already been here</> : <><Check size={18} /> New for everyone who has replied</>}</p>
+        {t.been.length > 0 && <p className={'been ' + (f.been ? 'bad' : 'good')}>{f.been ? <><CircleAlert size={18} /> Some of you have already been here</> : <><Check size={18} /> New for all of you</>}</p>}
         {id === best && <p className="why"><span>Why {d.name}</span>{why}</p>}
         <dl className="facts">
           <div><dt>Getting there</dt><dd><b>{d.journey}</b>{d.journeyNote}</dd></div>
-          <div><dt>Each person</dt><dd><b>About {rupees(f.each)}</b>{f.over ? `${rupees(f.over)} over one traveller's limit` : 'Inside every limit so far'}</dd></div>
+          <div><dt>Each person</dt><dd><b>About {rupees(f.each)}</b>{f.over ? `${rupees(f.over)} over budget` : t.budget ? 'Within budget' : 'Travel, stay, car and food'}</dd></div>
           <div><dt>When to go</dt><dd><b>{d.season}</b></dd></div>
         </dl>
-        {f.rows.length > 0 && <section><h2>What your friends asked for</h2><ul className="wish-list">{f.rows.map((r) => <li key={r.wish} className={r.met ? 'met' : ''}>{r.met ? <Check size={17} /> : <X size={17} />}<b>{WISHES[r.wish].label}</b><span>{andList(r.who)}</span></li>)}</ul></section>}
+        {f.rows.length > 0 && <section><h2>What you asked for</h2><ul className="wish-list">{f.rows.map((r) => <li key={r.wish} className={r.met ? 'met' : ''}>{r.met ? <Check size={17} /> : <X size={17} />}<b>{WISHES[r.wish].label}</b><span>{r.met ? 'Yes' : 'Not here'}</span></li>)}</ul></section>}
         <section><h2>From people who went</h2>{d.stories.map((s) => <StoryLine key={s.url + s.who} s={s} />)}<p className="hint">I summarised these. Open them to read the full story.</p></section>
         <Worked steps={steps} title="How I compared them" unsure="Costs are sample estimates. I couldn't check the weather." />
       </div>}
@@ -109,7 +107,7 @@ export function Travel() {
           <p><TrainFront size={17} /> Night train</p><TimeBar k="train" /><p><Plane size={17} /> Flight</p><TimeBar k="flight" />
           <figcaption><i /> Travelling. By train that's while you sleep.</figcaption></figure>
         <div className="stack" role="radiogroup" aria-label="How to get there">{(['ac3', 'sleeper', 'flight'] as TrainId[]).map((k) => { const g = gapOf(whole(k)); return (
-          <button key={k} role="radio" aria-checked={pick === k} className={'option ' + (pick === k ? 'picked' : '')} onClick={() => setPick(k)}><div className="grow">{k === 'ac3' && <AiPick />}<b>{TRAINS[k].trip === 'Flight' ? 'Direct flight' : `Night train, ${TRAINS[k].name}`}</b><p>{TRAINS[k].note}</p>{g > 0 && <p className="err">Whole trip goes {rupees(g)} over a limit</p>}</div><div className="right"><b className="fare">{rupees(TRAINS[k].fare)}</b></div></button>) })}</div>
+          <button key={k} role="radio" aria-checked={pick === k} className={'option ' + (pick === k ? 'picked' : '')} onClick={() => setPick(k)}><div className="grow">{k === 'ac3' && <AiPick />}<b>{TRAINS[k].trip === 'Flight' ? 'Direct flight' : `Night train, ${TRAINS[k].name}`}</b><p>{TRAINS[k].note}</p>{g > 0 && <p className="err">Whole trip goes {rupees(g)} over budget</p>}</div><div className="right"><b className="fare">{rupees(TRAINS[k].fare)}</b></div></button>) })}</div>
         <p className="hint">Return prices for one person. The flight price is a starting fare from <a href={FLIGHT_SOURCE} target="_blank" rel="noreferrer">Cleartrip's route page</a>. Train fares and the flight home time are samples.</p>
         {pick === 'flight' && over > 0 && <p className="note bad"><CircleAlert size={17} /> You can still fly. The whole trip would come to about {rupees(costs(chosen).each)} each.</p>}
         <Worked steps={steps} title="How I compared them" />

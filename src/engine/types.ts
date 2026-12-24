@@ -3,7 +3,7 @@ export type StayId = 'hillcrest' | 'tlangview' | 'lodge'
 export type CarId = 'hatch' | 'mid' | 'suv' | 'two'
 export type TrainId = 'ac3' | 'sleeper' | 'flight'
 export type DestId = 'aizawl' | 'nongjrong' | 'haflong'
-export type Wish = 'views' | 'stars' | 'rest' | 'trek' | 'falls' | 'culture'
+export type Wish = 'views' | 'stars' | 'trek' | 'falls' | 'culture'
 export type DateId = 'jan' | 'feb'
 export type Piece = 'stay' | 'car' | 'train' | PlaceId
 export type Stage = 'home' | 'meet' | 'chat' | 'where' | 'travel' | 'places' | 'compare' | 'stay' | 'plan' | 'dropout' | 'review' | 'booked'
@@ -14,15 +14,6 @@ export interface Member {
   role: 'coordinator' | 'helper' | 'viewer'
   /** Asked to help plan and waiting for the coordinator. */
   asksToHelp: boolean
-  responded: boolean
-  freeDates: DateId[]
-  /** Private: other people only ever see that "one traveller's limit" is affected. */
-  limit: number | null
-  food: string
-  /** Shared with the group, unlike the limit. */
-  wishes: Wish[]
-  /** Places this person has already visited. */
-  been: DestId[]
   status: 'in' | 'left'
   approvedVersion: number
   seenVersion: number
@@ -43,10 +34,18 @@ export type AgentState = 'idle' | 'working' | 'needs' | 'done'
 export interface Trip {
   version: number
   stage: Stage
-  chatStep: 'empty' | 'understood' | 'replies' | 'dated'
+  chatStep: 'empty' | 'understood'
   prompt: string
-  /** What the coordinator asked for at the start. The choices made later are destination and date. */
-  wants: { where: DestId[]; date: DateId | null; /** Details the person gave, rather than Clara filling them in. */ sure: string[] }
+  /** Places the coordinator named, and which details they gave rather than Clara filling them in. */
+  wants: { where: DestId[]; sure: string[] }
+  /** The most each person should pay. One number for the whole group, set by the coordinator. */
+  budget: number | null
+  wishes: Wish[]
+  food: string[]
+  /** Places some of the group have already visited. */
+  been: DestId[]
+  /** Friends have the link and can follow along. */
+  shared: boolean
   destination: DestId | null
   pace: 'relaxed' | 'packed'
   date: DateId | null
@@ -101,7 +100,7 @@ export interface Proposal {
   unchanged: string[]
   before: number
   after: number
-  /** Rupees per person above the lowest limit, 0 when everyone is within theirs. */
+  /** Rupees per person above the budget, 0 when it fits. */
   gap: number
   blockedByLock?: string
 }

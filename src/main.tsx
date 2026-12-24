@@ -43,12 +43,12 @@ function App() {
   const reset = () => { resetDemo(); setFront('aarav'); setFriend('zoya'); setFail(false); setRun((x) => x + 1) }
   const who = others.find((m) => m.id === friend)?.name ?? 'Friend'
   // Friends have nothing to look at until the trip is shared, so their phone waits until then.
-  const shared = t.chatStep === 'replies' || t.chatStep === 'dated' || (initial !== null && initial !== 'aarav')
+  const shared = t.shared || (initial !== null && initial !== 'aarav')
   return (
     <div className={`stage front-${front}${shared ? '' : ' solo'}`} key={run} ref={fit}>
       <aside className="demo" aria-label="About this demo">
         <div className="intro">
-          {shared ? <><h1>{front === 'friend' ? `This is ${who}'s phone` : "You're Aarav, the planner"}</h1><p>{`${who} got your link, and can add details or just follow along. What one of you changes shows up on both phones.`}</p></>
+          {shared ? <><h1>{front === 'friend' ? `This is ${who}'s phone` : "You're Aarav, the planner"}</h1><p>{`${who} got your link and can follow the plan, or ask to help. What one of you changes shows up on both phones.`}</p></>
             : <><h1>You're Aarav, the planner</h1><p>You want to get away with friends, and planning it has fallen to you.</p></>}
         </div>
         {shared && <div className="switch" role="group" aria-label="Whose phone"><button aria-pressed={front === 'aarav'} onClick={() => setFront('aarav')}>Aarav</button><button aria-pressed={front === 'friend'} onClick={() => setFront('friend')}>{who}</button></div>}
