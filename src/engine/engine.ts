@@ -143,7 +143,7 @@ function stops(t: Trip): Day[] {
     { time: south ? '6:30 pm' : fly && has('temple') ? '4:30 pm' : '4:00 pm', text: south ? 'Back at the stay' : 'Rest at the stay', note: south ? 'After about 7 hours of driving' : undefined },
   ]
   const middle = { day: d[2], main: true, title: south ? 'The long day south' : has('reiek') ? 'Reiek day' : 'Open day', slots: mid }
-  const sunday = sundayIsLast ? 'Most shops close on Sunday, so pack food on Saturday' : undefined
+  const sunday = sundayIsLast ? `Most shops close on Sunday${t.eats.includes('onlyplace') ? '' : ', so pack food on Saturday'}` : undefined
   if (fly)
     return [
       {
