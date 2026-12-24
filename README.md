@@ -7,7 +7,7 @@ A design concept for the Razorpay Design Builder assignment: Clara, an AI travel
 You are Aarav, who plans the trip. A friend's phone appears next to yours once you share it. On a phone, switch between them at the top.
 
 1. Aarav: **Plan a trip with Clara**, read the introduction, then tap in the details or use the example. **Share with friends** any time.
-2. Compare where to go, then flights and trains, places, and two plans. Clara then asks the stay its questions. Zoya's phone follows along, with nothing to fill in, and Zoya can ask to help plan.
+2. The trip is to Aizawl. Compare flights and trains, places, and two plans. Clara then asks the stay its questions. Zoya's phone follows along, with nothing to fill in, and Zoya can ask to help plan.
 3. Swap, lock or remove anything, or type a request such as "make it cheaper".
 4. **Review and book.** Kabir drops out, and later the stay sells out during booking.
 

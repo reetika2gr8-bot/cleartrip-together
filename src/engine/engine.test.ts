@@ -93,7 +93,7 @@ describe('rules', () => {
 
 describe('understanding text', () => {
   it('reads the starter prompt', () => {
-    expect(understand(STARTER)).toMatchObject({ size: 6, date: 'feb', limit: 9000, named: ['aizawl', 'nongjrong'], been: ['nongjrong'], wishes: ['views', 'stars'], food: ['Vegetarian'], origin: 'Guwahati', pace: 'relaxed', small: false })
+    expect(understand(STARTER)).toMatchObject({ size: 6, date: 'feb', limit: 9000, named: ['aizawl'], been: [], wishes: ['views', 'stars'], food: ['Vegetarian'], origin: 'Guwahati', pace: 'relaxed', small: false })
   })
   it('notices trips too small for the demo plan', () => {
     for (const x of ['a solo trip to Aizawl', 'two of us, 3 days', 'with my wife to Aizawl']) expect(understand(x).small).toBe(true)
@@ -124,7 +124,7 @@ describe('what the agent shows of its work', () => {
   it('marks only the words it used and keeps the message intact', () => {
     const p = phrases(STARTER)
     expect(p.map((x) => x.text).join('')).toBe(STARTER)
-    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', '5–7 February', '₹9,000', 'Aizawl', 'Nongjrong', 'from Guwahati', 'been to Nongjrong', 'sunsets', 'stars', 'not long drives', 'vegetarian']))
+    expect(p.filter((x) => x.hit).map((x) => x.text)).toEqual(expect.arrayContaining(['Six of us', '5–7 February', '₹9,000', 'to Aizawl', 'from Guwahati', 'sunsets', 'stars', 'not long drives', 'vegetarian']))
     expect(phrases('hello there').some((x) => x.hit)).toBe(false)
   })
   it('reports how many combinations it really compared', () => {

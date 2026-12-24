@@ -100,7 +100,7 @@ export function Travel() {
   const choose = () => setTrip((x) => log({ ...x, train: pick, travelSeen: true, stage: 'places' }, 'Aarav', pick === 'flight' ? 'chose to fly' : `chose the night train, ${TRAINS[pick].name}`))
   return (
     <div className="screen">
-      <Top title="Fly or take the train?" onBack={() => go('where')} agent={ready ? ['needs', `I'd take the night train`] : ['working', steps[step][0], step / steps.length]} />
+      <Top title="Fly or take the train?" onBack={() => go(t.wants.where.length === 1 && t.wants.where[0] === t.destination ? 'chat' : 'where')} agent={ready ? ['needs', `I'd take the night train`] : ['working', steps[step][0], step / steps.length]} />
       {!ready ? <div className="scroll"><Trail steps={steps} step={step} /></div> : <div className="scroll">
         <p className="big-line">The train costs <b>{rupees(extra)} less</b> each, and gives you <b>{thereFor('train') - thereFor('flight')} more hours</b> in Aizawl.</p>
         <figure className="times"><div className="time-days" aria-hidden="true">{days.map((d, i) => <span key={d} style={{ left: pct(Math.max(0, i * 24 - 12)) }}>{d.slice(0, 3)}</span>)}</div>

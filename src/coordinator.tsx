@@ -224,9 +224,9 @@ function Chat({ onBack, openFriend }: { onBack: () => void; openFriend: (id: str
       </div>
       <div className="dock">
         {t.chatStep === 'empty' || problem ? <><form className="ask-form" onSubmit={(e) => { e.preventDefault(); send(text) }}><textarea rows={text.length > 34 ? 3 : 1} value={text} onChange={(e) => setText(e.target.value)} placeholder={tapped ? 'Anything else? Like “we love sunrises”' : 'Or type your idea'} aria-label="Describe your trip" onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(text) } }} />{!tapped && <button className="send" aria-label="Send" disabled={!text.trim()}><ArrowUp size={20} /></button>}</form>{tapped && <button className="btn" onClick={() => send(text)}>Continue</button>}</>
-          : !thinking ? <>{onlyAizawl && <button className="btn" onClick={() => setTrip((x) => log({ ...x, destination: 'aizawl', stage: 'travel' }, 'Aarav', 'chose Aizawl'))}>Plan the trip to Aizawl</button>}
+          : !thinking ? <>{onlyAizawl && <button className="btn" onClick={() => setTrip((x) => (x.destination === 'aizawl' ? { ...x, stage: 'travel' } : log({ ...x, destination: 'aizawl', stage: 'travel' }, 'Aarav', 'chose Aizawl')))}>Plan the trip to Aizawl</button>}
             {!onlyAizawl && <button className="btn" onClick={() => go('where')}>Compare where to go</button>}
-            <div className="row two">{onlyAizawl && <button className="btn ghost" onClick={() => go('where')}>Compare others</button>}{t.shared ? <button className="btn ghost" onClick={() => openFriend('zoya')}>See Zoya's phone</button> : <button className="btn ghost" onClick={() => setSheet('share')}><Share2 size={17} /> {onlyAizawl ? 'Share' : 'Share with friends'}</button>}</div></> : <p className="hint center">Nothing is booked until you say so.</p>}
+            {t.shared ? <button className="btn ghost" onClick={() => openFriend('zoya')}>See Zoya's phone</button> : <button className="btn ghost" onClick={() => setSheet('share')}><Share2 size={17} /> Share with friends</button>}</> : <p className="hint center">Nothing is booked until you say so.</p>}
       </div>
 
       {field && <Picker key={field} field={field} value={current} onSave={saveField} onClose={() => setField(null)} />}

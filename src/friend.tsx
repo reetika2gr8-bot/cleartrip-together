@@ -25,13 +25,14 @@ export function FriendApp({ id }: { id: string }) {
   if (me.status === 'left')
     return <div className="screen pad empty"><FriendEmpty /><h1>You've left this trip</h1><p>Aarav has been told. You can still ask to rejoin until it's booked.</p></div>
 
+  const place = t.destination ?? (t.wants.where.length === 1 ? t.wants.where[0] : null)
   if (['home', 'chat', 'where', 'travel', 'places', 'compare', 'stay'].includes(t.stage))
     return (
       <div className="screen">
         <div className="scroll">
         <p className="kicker live"><i /> Live</p>
         <h1>{STAGE_TEXT[t.stage]}</h1>
-        <p className="muted">{t.destination ? DESTS[t.destination].name : 'A trip'}, {DATES[t.date ?? 'feb'].label}, for {active(t).length} of you</p>
+        <p className="muted">{place ? DESTS[place].name : 'A trip'}, {DATES[t.date ?? 'feb'].label}, for {active(t).length} of you</p>
         <div className="friend-agent"><AgentStrip state={t.work?.state === 'needs' || !t.work ? 'done' : t.work.state} text={!t.work || t.work.state === 'needs' ? 'Waiting for Aarav to choose' : t.work.text} /></div>
         <p>You don't have to do anything. The plan appears here as soon as there is one.</p>
         {t.stage === 'where' && <div className="dest-tabs">{(Object.keys(DESTS) as DestId[]).map((d) => <div key={d}><Thumb name={d} /><b>{DESTS[d].name}</b></div>)}</div>}

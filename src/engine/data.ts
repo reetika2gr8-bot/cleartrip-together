@@ -80,7 +80,7 @@ export const DATES: Record<DateId, { label: string; short: string; moon: string;
 export const NAMES = ['Aarav', 'Meera', 'Kabir', 'Zoya', 'Dev', 'Lalit', 'Tara', 'Imran']
 
 export const STARTER =
-  "Six of us are free 5–7 February, with up to ₹9,000 each. We're thinking Aizawl or Nongjrong from Guwahati, but some of us have been to Nongjrong. We love sunsets and stars, not long drives. Two are vegetarian."
+  "Six of us are free 5–7 February, with up to ₹9,000 each. We want to go to Aizawl from Guwahati. We love sunsets and stars, not long drives. Two are vegetarian."
 
 // ---------- What the coordinator can ask for ----------
 
