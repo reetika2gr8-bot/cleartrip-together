@@ -1,10 +1,11 @@
 import { Car, Check, ChevronDown, IdCard, Plane, TrainFront } from 'lucide-react'
-import { CARS, DATES, JOURNEYS, NIGHTS, STAYS, TRAINS } from './engine/data'
+import { DATES, JOURNEYS, NIGHTS, STAYS, TRAINS } from './engine/data'
 import { active, costs, isAir, roomText, rupees } from './engine/engine'
-import type { FeedItem } from './engine/types'
+import type { CarId, FeedItem } from './engine/types'
 import { AGENT, useTrip } from './store'
 import { Delta, FeedWho, Money, Photo, Thumb } from './ui'
 
+const HIRE: Record<CarId, string> = { hatch: 'a small car', mid: 'a 6-seater', suv: 'a 7-seater SUV', two: 'an SUV and a small car' }
 type End = [day: string, time: string, place: string, code: string]
 const Leg = ({ title, name, from, to, takes }: { title: string; name: string; from: End; to: End; takes: string }) => {
   const end = ([day, time, place, code]: End) => <span><small>{day}</small><b>{time}</b><small>{place} ({code})</small></span>
@@ -31,14 +32,14 @@ export function Booked({ onTrips }: { onTrips: () => void }) {
   const ride = air ? 'flights' : 'trains', story = storyOf(t.feed)
   const total = (key: string) => rupees(c.lines.find((l) => l.key === key)!.total)
   const [leave, arrive] = TRAINS[t.train].times.split(' to ')
-  const number = (way: 'out' | 'back') => (t.train === 'flight' ? 'IndiGo, direct' : j[way].name)
+  const number = (way: 'out' | 'back') => (t.train === 'flight' ? `IndiGo, direct${way === 'back' ? ' (sample time)' : ''}` : j[way].name)
   const coach = { ac3: 'B2', sleeper: 'S4', ac2: 'A1' }[t.train as 'ac3'], seats = `${air ? 12 : 17} to ${(air ? 12 : 17) + n - 1}`
   return (
     <div className="screen">
       <div className="scroll booked"><div className="booked-art"><Photo name="stars" kind="stars"><h1>You're all booked!</h1></Photo><div className="stamp"><Check size={30} strokeWidth={3} /></div></div>
         <div className="booked-sum"><p>Your {ride} and hotel in Aizawl are confirmed for {n} friends, {DATES[t.date ?? 'ny'].label}.</p>
           <p className="muted"><Money value={c.each} /> each for the whole trip. {rupees(c.bookable)} of the total is booked here.</p></div>
-        <div><h2>Below are your booking details</h2><p className="hint">Demo booking. No seats or rooms were really booked, and the {air ? 'PNR, seat' : 'PNR, berth'} and booking numbers are samples.{t.train === 'flight' && ' The flight home time is a sample too.'}</p></div>
+        <h2>Below are your booking details</h2>
 
         <section className="booking" aria-label={air ? 'Flights' : 'Trains'}>
           <header>{air ? <Plane size={22} /> : <TrainFront size={22} />}<b>{air ? 'Flights' : 'Trains'}, both ways</b><span className="good"><Check size={15} /> Booked</span></header>
@@ -46,7 +47,7 @@ export function Booked({ onTrips }: { onTrips: () => void }) {
           <Leg title="Coming back" name={number('back')} takes={j.back.takes} from={[d[3], j.back.leave, j.there, j.code]} to={[d[air ? 3 : 4], j.back.arrive, 'Guwahati', j.home]} />
           <Rows rows={[
             ...(air ? [] : [['Class', TRAINS[t.train].name] as [string, string]]),
-            [air ? 'Seats' : 'Coach, berths', air ? seats : `${coach}, ${seats}`],
+            [air ? 'Seats' : 'Coach, berths', `${air ? '' : `${coach}, `}${seats} (sample)`],
             ['Travellers', active(t).map((m) => m.name).join(', ')],
             ['PNR', 'SAMPLE-0001'],
             ['Fare', `${total('train')} for ${n}, both ways`],
@@ -60,9 +61,9 @@ export function Booked({ onTrips }: { onTrips: () => void }) {
           <Rows rows={[['Rooms', roomText(t.rooms)], ['Guests', `${n} adults`], ['Good to know', s.perks.join(', ')], ['Booking ID', 'SAMPLE-0002'], ['Price', `${total('stay')} for ${NIGHTS} nights`]]} />
         </section>
 
-        <section><h2>Left to do when you arrive</h2><ul className="book-list">
-          <li><IdCard size={20} /><div className="grow"><b>Inner Line Permits</b><p>Needed if you’re from outside Mizoram. Carry a photo ID to the counter {air ? 'in Lengpui airport' : 'in Sairang station'}.</p></div></li>
-          <li><Car size={20} /><div className="grow"><b>{CARS[t.car].name} with driver</b><p>Hire it for {n} people and 3 days. About {total('car')} in all.</p></div></li></ul></section>
+        <section><h2>2 things to do when you arrive</h2><p className="hint">These aren't booked yet.</p><ul className="book-list">
+          <li><IdCard size={20} /><div className="grow"><b>Get your entry permits</b><p>Visitors need an Inner Line Permit to enter Mizoram. Show your photo ID at the {air ? 'Lengpui airport' : 'Sairang station'} counter.</p></div></li>
+          <li><Car size={20} /><div className="grow"><b>Hire a car with a driver</b><p>You'll need {HIRE[t.car]} for 3 days. It costs about {total('car')} for the whole group.</p></div></li></ul></section>
 
         <details className="who-did"><summary><span className="grow">Who did what</span><small>{story.length} updates</small><ChevronDown size={18} /></summary>
           <ul className="feed long">{story.map((f) => <li key={f.id}><FeedWho who={f.who} text={f.text} />{f.delta !== undefined && <Delta value={f.delta} />}</li>)}</ul></details>
