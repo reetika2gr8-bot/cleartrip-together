@@ -139,7 +139,7 @@ details{font-size:12.5px;color:var(--muted)}summary{cursor:pointer;min-height:34
 .wish-list li{display:grid;grid-template-columns:20px auto 1fr;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #edf0f2;font-size:14.5px;color:var(--muted)}.wish-list li:first-child{border:0}.wish-list li b{font-weight:550}.wish-list .met b{color:var(--ink)}.wish-list .met svg{color:var(--green)}.wish-list span{text-align:right;font-size:13.5px}
 .story{display:grid;gap:4px;padding:11px 13px;border-radius:12px;background:var(--page);text-decoration:none;color:var(--ink);font-size:14.5px}.story small{color:#55626c}.story small b{color:var(--ink)}.story svg{vertical-align:-1px}.place-body .story{margin-top:5px}
 .asked{font-size:13.5px;font-weight:550;color:var(--green)}.hint a{color:var(--brand-text)}
-.big-line{font-size:23px;line-height:1.28;letter-spacing:-.02em;text-wrap:balance}.big-line b{color:var(--brand-text)}
+.big-line{font-size:23px;line-height:1.28;letter-spacing:-.02em;text-wrap:balance}.big-line b{color:#ff4f17}
 .option.trip{display:grid;grid-template-columns:minmax(0,1fr);gap:9px;justify-items:stretch}.trip .suggested{justify-self:start;margin:0}.trip-top{display:flex;align-items:center;gap:9px;font-size:16px}.trip .ok-text,.trip .err{display:flex;gap:6px;align-items:flex-start;font-size:14px;font-weight:550;line-height:1.35}.trip .err svg,.trip .ok-text svg{flex:none;margin-top:1px}.trip>.muted{font-size:13.5px}
 .ticket{display:flex;align-items:center;gap:10px;background:var(--page);border-radius:10px;padding:9px 12px}.ticket>span:not(.ride){flex:none;display:grid}.ticket>span:last-child{text-align:right}.ticket b{font-size:17px;letter-spacing:-.01em;line-height:1.3}.ticket small{line-height:1.35}.ride{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12.5px;color:#4a5157;white-space:nowrap}.ride i{flex:1;min-width:4px;border-top:1.5px dashed #aab4bc}.ride svg{flex:none}.ticket-back{font-size:13.5px;color:var(--muted)}
 .fare{font-size:16px;color:var(--ink)}
@@ -208,7 +208,7 @@ details{font-size:12.5px;color:var(--muted)}summary{cursor:pointer;min-height:34
 .scroll>.total{background:none;border:0;padding:0}.rise tbody tr:last-child td:last-child{color:var(--ink)}
 
 /* Cleartrip's AI look: soft peach light at the bottom, a round white box, an orange outline while typing */
-.good{color:var(--green)}span.good,p.good{font-weight:550}.big-line b,.key,.day li p.good,.book-list p.good,.rise tbody tr:last-child td.good:last-child{color:var(--green)}.key{font-weight:550}
+.good{color:var(--green)}span.good,p.good{font-weight:550}.key,.day li p.good,.book-list p.good,.rise tbody tr:last-child td.good:last-child{color:var(--green)}.key{font-weight:550}
 .ai-name{justify-self:start;background:linear-gradient(95deg,#ff8a4a,#f4480f 55%,#b8432a);-webkit-background-clip:text;background-clip:text;color:transparent;width:max-content}
 .dock.ai{border-top:0;position:relative;background:radial-gradient(115% 95% at 62% 105%,#ffdcd0,#fff1ec 48%,rgba(255,255,255,0) 82%),#fff}.dock.ai::before{content:"";position:absolute;left:0;right:0;top:-18px;height:18px;background:linear-gradient(rgba(255,255,255,0),#fff);pointer-events:none}.plan .dock.ai::before{background:linear-gradient(rgba(241,246,250,0),#fff)}
 .chat-box{display:grid;gap:7px;min-width:0}.chat-box form{display:flex;align-items:center;gap:8px;min-height:54px;padding:4px 7px 4px 15px;border:1.5px solid #e2e2e4;border-radius:27px;background:#fff;transition:border-color .15s}.chat-box form:focus-within{border-color:#ff4f17;box-shadow:inset 0 0 0 .5px #ff4f17}
@@ -218,7 +218,6 @@ details{font-size:12.5px;color:var(--muted)}summary{cursor:pointer;min-height:34
 .chat-ideas{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -18px;padding:0 18px 2px}.chat-ideas button{flex:none;min-height:40px;padding:0 12px;border:1px solid #e2e2e4;border-radius:10px;background:#fff;font-size:14px;font-weight:500}
 .clara-ask{background:#fff;border:1.5px solid #e2e2e4;border-radius:27px}.clara-ask .send{border-radius:50%;background:#ff4f17}
 .bubble.me{background:#fff0ec;border:1px solid #ecd6cf;border-radius:18px;border-bottom-right-radius:0}
-.no-fit .big-line b{color:var(--ink)}
 .chat-box form:has([rows='3'],[rows='4'],[rows='5'],[rows='6'],[rows='7']){align-items:flex-end;padding-bottom:7px}.chat-box form:has([rows='3'],[rows='4'],[rows='5'],[rows='6'],[rows='7']) .ask-icon{align-self:flex-start;margin-top:8px}
 /* Between two parts of the trip */
 .ready{background:radial-gradient(75% 34% at 4% 25%,#ffdcef,rgba(255,220,239,0)),radial-gradient(85% 36% at 100% 25%,#ffd3c0,rgba(255,211,192,0)),linear-gradient(#fff 4%,#ffeeea 32%,#fff3ef 62%,#fff 96%)}.ready>header{padding:12px 18px 0}.ready .scroll{align-items:center;text-align:center;gap:14px;padding-top:4px}
