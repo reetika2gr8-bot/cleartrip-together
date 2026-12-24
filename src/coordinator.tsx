@@ -121,7 +121,7 @@ function Meet({ onBack }: { onBack: () => void }) {
   return (
     <div className="screen">
       <div className="scroll meet">
-        <header><button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button><div className="meet-mark"><i /><i /><AgentMark size={92} state="idle" /></div><h1><Greeting text="Hi Aarav, I'm Clara" /></h1><p>I'm an AI travel agent. I do the planning work, and you make the decisions.</p></header>
+        <header><button className="icon-btn" aria-label="Back" onClick={onBack}><ArrowLeft size={22} /></button><div className="meet-mark"><AgentMark size={92} state="idle" />{[0, 1, 2].map((i) => <svg key={i} className="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C13.4 8 16 10.6 24 12C16 13.4 13.4 16 12 24C10.6 16 8 13.4 0 12C8 10.6 10.6 8 12 0Z" /></svg>)}</div><h1><Greeting text="Hi Aarav, I'm Clara" /></h1><p>I'm an AI travel agent. I do the planning work, and you make the decisions.</p></header>
         <section><h2>What I can do</h2>{list(CAN, 0, true)}</section>
         <section><h2>What you do</h2>{list(YOU, CAN.length)}</section>
       </div>
