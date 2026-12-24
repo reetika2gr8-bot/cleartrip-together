@@ -24,7 +24,7 @@ export function ChatBox({ value, onChange, onSend, placeholder, label, sendable 
       {focused && !busy && !value && ideas.length > 0 && <div className="chat-ideas">{ideas.map((x) => <button type="button" key={x} onMouseDown={(e) => e.preventDefault()} onClick={() => onSend(x)}>{x}</button>)}</div>}
       <form onSubmit={(e) => { e.preventDefault(); send() }}>
         <AskIcon />
-        <textarea id={id} rows={Math.min(6, Math.ceil(Math.max(1, value.length) / 25))} value={value} placeholder={placeholder} aria-label={label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        <textarea id={id} rows={Math.min(7, Math.ceil(Math.max(1, value.length) / 21))} value={value} placeholder={placeholder} aria-label={label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
         {busy ? <button type="button" className="chat-stop" aria-label="Stop" onClick={onStop}><i /></button> : <>
           {onMic && <button type="button" className="mic" aria-label="Speak your idea" onClick={onMic}><Mic size={20} /></button>}
