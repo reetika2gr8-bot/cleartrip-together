@@ -288,7 +288,7 @@ function Places({ failNext, onFailed }: { failNext: boolean; onFailed: () => voi
         agent={failed ? ['needs', 'I stopped. Stays didn\'t load'] : done ? ['needs', `${total} checked. Keep what you like`] : ['working', checks[step][0], step / checks.length]} />
       <div className="scroll">
         {done ? <Worked steps={checks} title="What I checked" unsure="I couldn't check weather or road conditions." /> : <Trail steps={checks} step={step} failed={failed} />}
-        {failed && <div className="card error" role="alert"><b>I couldn't load stays</b><p>Your trip and everyone's details are saved. Nothing has been booked.</p></div>}
+        {failed && <div className="card error" role="alert"><b>I couldn't load stays</b><p>Your trip is saved, and nothing has been booked.</p></div>}
         {!done && !failed && <div className="skeletons" aria-hidden="true"><i /><i /></div>}
         {done && <>
           <MapSketch places={t.shortlist} />
