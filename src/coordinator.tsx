@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUp, BadgePercent, Briefcase, Check, ChevronRight, CircleAlert, CircleUser, Eye, House, LoaderCircle, MapPin, MessageCircle, Moon, Pencil, RefreshCw, Share2, Ticket, TicketCheck, Users, X, Zap } from 'lucide-react'
 import { CARS, DATES, DESTS, STARTER, STAYS, TRAINS, WISHES } from './engine/data'
-import { active, allConfirmed, costs, findOptions, gapOf, isAir, makeMembers, outOfReach, planFor, readyToBook, roomText, rupees, stayStatus, suggest, without } from './engine/engine'
+import { active, allConfirmed, costs, findOptions, gapOf, isAir, makeMembers, outOfReach, planFor, propose, readyToBook, roomText, rupees, stayStatus, suggest, without } from './engine/engine'
 import { anySet, EMPTY, names, phrases, rangeText, sentence, toRange, understand, type Basics, type Field } from './engine/intent'
-import type { AgentState, Proposal, Topic, Trip } from './engine/types'
+import type { AgentState, CarId, Proposal, Topic, Trip } from './engine/types'
 import { Fields, Picker } from './fields'
 import { AgentMark, AiPick, ReadText, Thinking, Top, Worked, useThinking, type Step } from './agent'
 import { StayStep, Travel, Where } from './decide'
@@ -307,39 +307,74 @@ function DropOut({ id }: { id: string }) {
   const [idx, setIdx] = useState(0)
   const [more, setMore] = useState(false)
   const [rooms, setRooms] = useState(false)
-  const p = options[Math.min(idx, options.length - 1)]
+  // Clara's fix, with anything the person changed by hand on top.
+  const fix = options[Math.min(idx, options.length - 1)]
+  const [mine, setMine] = useState<Partial<Pick<Trip, 'rooms' | 'car'>>>({})
+  const [editing, setEditing] = useState<'rooms' | 'car' | null>(null)
+  const edited = (mine.rooms !== undefined && roomText(mine.rooms) !== roomText(fix.next.rooms)) || (mine.car !== undefined && mine.car !== fix.next.car)
+  const p = edited ? propose(left, { ...fix.next, ...mine }, fix.title, fix.reason, fix.feedText) : fix
+  const change = (x: typeof mine) => { setMine({ ...mine, ...x }); if (x.rooms) setRooms(false); setEditing(null) }
+  const rows = [...p.changed.filter((r) => r.label !== 'Rooms' && r.label !== 'Car').map((r) => ({ ...r, edit: undefined })),
+    { key: 'stay', label: 'Rooms', before: roomText(left.rooms), after: roomText(p.next.rooms), edit: 'rooms' as const }, { key: 'car', label: 'Car', before: CARS[left.car].name, after: CARS[p.next.car].name, edit: 'car' as const }]
   const stuck = costs(left).each
   const over = gapOf(left)
   const steps: Step[] = [
     ['Splitting costs again', `${rupees(stuck)} each if nothing changes`],
-    ['Refitting rooms and car', `${roomText(p.next.rooms)} and a ${CARS[p.next.car].name}`],
-    [`Comparing ${tried} ${tried === 1 ? 'combination' : 'combinations'}`, p.gap ? `None fit the budget. The closest is ${rupees(p.after)}` : t.budget ? 'Found one within budget that changes the least' : 'Found the one that changes the least'],
+    ['Refitting rooms and car', `${roomText(fix.next.rooms)} and a ${CARS[fix.next.car].name}`],
+    [`Comparing ${tried} ${tried === 1 ? 'combination' : 'combinations'}`, fix.gap ? `None fit the budget. The closest is ${rupees(fix.after)}` : t.budget ? 'Found one within budget that changes the least' : 'Found the one that changes the least'],
   ]
   const { step, ready, seconds, skip } = useThinking('dropout-' + m.id, steps.length, 1500)
-  const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: `approved Clara's fix after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
+  const accept = () => commit({ ...p, base: t, next: { ...p.next, dropoutDone: true, stage: 'plan' }, before: costs(t).each, feedText: edited ? `changed Clara's fix and updated the plan after ${m.name} dropped out` : `approved Clara's fix after ${m.name} dropped out`, changed: [...p.changed, { key: 'people', label: '', before: '', after: '' }] }, 'Aarav')
   return (
     <div className="screen">
       <Top title={`${m.name} can't make it`} onBack={() => setTrip((x) => ({ ...x, stage: 'plan', dropoutDone: true }))}
-        agent={ready ? ['needs', p.gap ? 'Nothing fits the budget. See the closest' : 'I found a fix. Shall I use it?'] : ['working', steps[step][0], step / steps.length]} />
+        agent={ready ? ['needs', fix.gap ? 'Nothing fits the budget. See the closest' : edited ? (p.gap ? 'Your version is over budget' : 'Your version works too') : 'I found a fix. Shall I use it?'] : ['working', steps[step][0], step / steps.length]} />
       <div className="scroll">
         <div className="incoming"><Avatar name={m.name} /><p>“So sorry, my leave got cancelled. You all go ahead!”<small>Sample message. Nothing is booked yet, so there's no cancellation fee.</small></p></div>
         {!ready ? <Thinking steps={steps} step={step} seconds={seconds} onSkip={skip} /> : <>
           <table className="rise"><caption>Cost for each person</caption>
-            <tbody>{([['Before', costs(t).each], ['If nothing changes', stuck], ['With my fix', p.after]] as const).map(([l, v]) => <tr key={l}><th scope="row">{l}</th><td className={l === 'With my fix' && !p.gap && v < stuck ? 'good' : undefined}>{rupees(v)}</td></tr>)}</tbody></table>
+            <tbody>{([['Before', costs(t).each], ['If nothing changes', stuck], [edited ? 'With your changes' : 'With my fix', p.after]] as const).map(([l, v], i) => <tr key={l}><th scope="row">{l}</th><td className={i === 2 && !p.gap && v < stuck ? 'good' : undefined}>{rupees(v)}</td></tr>)}</tbody></table>
           <p className="why"><span>What happened</span>The stay and car cost the same with fewer people sharing.{over ? ` That puts the plan ${rupees(over)} over your budget.` : ''}</p>
-          <h2>{p.gap ? 'The closest I can get' : 'My smallest fix'}</h2>
-          <ul className="diff">{p.changed.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div><s>{r.before}</s><b>{r.after}</b></div></li>)}</ul>
-          <p className="same"><b>Stays the same:</b> {p.unchanged.filter((u) => !u.startsWith('All ' + active(left).length)).join(' · ')}</p>
-          {p.gap > 0 && <p className="note bad"><CircleAlert size={17} /> Still {rupees(p.gap)} over your budget. You could raise it, or talk to the group.</p>}
+          <div className="row spread"><h2>{edited ? 'Your version' : fix.gap ? 'The closest I can get' : 'My smallest fix'}</h2>{edited && <button className="link" onClick={() => { setMine({}); setRooms(false) }}>Use Clara's fix</button>}</div>
+          <ul className="diff can-edit">{rows.map((r) => <li key={r.key + r.label}><span>{r.label}</span><div>{r.before !== r.after && <s>{r.before}</s>}<b>{r.after}</b></div>{r.edit && <button className="link" aria-label={`Edit ${r.label.toLowerCase()}`} onClick={() => setEditing(r.edit)}><Pencil size={14} /> Edit</button>}</li>)}</ul>
+          <p className="same"><b>Stays the same:</b> {p.unchanged.filter((u) => !u.startsWith('All ' + active(left).length) && !u.startsWith('Rooms:') && u !== CARS[p.next.car].name).join(' · ')}</p>
+          {p.gap > 0 && <p className="note bad"><CircleAlert size={17} /> {edited ? `This is ${rupees(p.gap)} over your budget.` : `Still ${rupees(p.gap)} over your budget. You could raise it, or talk to the group.`}</p>}
           <label className="check-row room"><input type="checkbox" checked={rooms} onChange={(e) => setRooms(e.target.checked)} /><span><b>{roomText(p.next.rooms)}</b> works for this group. I can't judge who is comfortable sharing.</span></label>
           {options.length > 1 && <button className="link wide" aria-expanded={more} onClick={() => setMore(!more)}>{more ? 'Hide other options' : 'See other options'}</button>}
-          {more && <div className="stack">{options.map((o, i) => <button key={i} className={'option ' + (i === idx ? 'picked' : '')} onClick={() => setIdx(i)}><div className="grow">{i === 0 && <AiPick />}<b>{o.title}</b><p>{rupees(o.after)} each</p></div>{i === idx && <Check size={18} />}</button>)}</div>}
+          {more && <div className="stack">{options.map((o, i) => <button key={i} className={'option ' + (i === idx ? 'picked' : '')} onClick={() => { setIdx(i); setMine({}); setRooms(false) }}><div className="grow">{i === 0 && <AiPick />}<b>{o.title}</b><p>{rupees(o.after)} each</p></div>{i === idx && <Check size={18} />}</button>)}</div>}
           <Worked steps={steps} seconds={t.thought['dropout-' + m.id]} />
         </>}
       </div>
       {ready && <div className="dock"><button className="btn" disabled={!rooms} onClick={accept}>{rooms ? `Update plan for ${active(left).length}` : 'Confirm the rooms first'}</button></div>}
+      {editing === 'rooms' && <RoomsSheet t={p.next} pick={fix.next.rooms} onSave={(r) => change({ rooms: r })} onClose={() => setEditing(null)} />}
+      {editing === 'car' && <CarSheet t={p.next} pick={fix.next.car} onSave={(car) => change({ car })} onClose={() => setEditing(null)} />}
     </div>
   )
+}
+
+const PriceNow = ({ t }: { t: Trip }) => <p className="price-now"><b><Money value={costs(t).each} /></b> each{t.budget ? gapOf(t) ? <span className="bad-text">, {rupees(gapOf(t))} over budget</span> : <span className="good">, within budget</span> : null}</p>
+
+/** Any mix of rooms the stay has, as long as everyone gets a bed. The price follows along. */
+function RoomsSheet({ t, pick, onSave, onClose }: { t: Trip; pick: Trip['rooms']; onSave: (r: Trip['rooms']) => void; onClose: () => void }) {
+  const [r, setR] = useState(t.rooms)
+  const n = active(t).length, s = STAYS[t.stay], beds = r.doubles * 2 + r.triples * 3, short = n - beds
+  const row = (k: 'doubles' | 'triples', name: string, holds: number, max: number) => (
+    <div className="room-row"><div className="grow"><b>{name}</b><small>Sleeps {holds} · {max} available</small></div>
+      <div className="stepper"><button aria-label={`One ${name.toLowerCase()} less`} disabled={r[k] === 0} onClick={() => setR({ ...r, [k]: r[k] - 1 })}>−</button><b>{r[k]}</b><button aria-label={`One ${name.toLowerCase()} more`} disabled={r[k] >= max || r.doubles + r.triples >= n} onClick={() => setR({ ...r, [k]: r[k] + 1 })}>+</button></div></div>)
+  return <Sheet title="Edit rooms" onClose={onClose} footer={<button className="btn" disabled={short > 0} onClick={() => onSave(r)}>{short > 0 ? 'Add a bed first' : 'Use these rooms'}</button>}>
+    <p className="hint">{s.name}, for {n} friends. I suggest {roomText(pick)}.</p>
+    <div className="room-rows">{row('doubles', 'Double room', 2, s.doubles)}{row('triples', 'Triple room', 3, s.triples)}</div>
+    {short > 0 ? <p className="err" role="status">{short} {short === 1 ? 'friend has' : 'friends have'} no bed yet.</p> : <><p className="good" role="status"><Check size={16} /> Beds for all {n} of you</p><PriceNow t={{ ...t, rooms: r }} /></>}
+  </Sheet>
+}
+
+function CarSheet({ t, pick, onSave, onClose }: { t: Trip; pick: CarId; onSave: (c: CarId) => void; onClose: () => void }) {
+  const n = active(t).length, now = costs(t).each
+  return <Sheet title="Edit the car" onClose={onClose}>
+    <div className="stack">{(Object.keys(CARS) as CarId[]).map((c) => { const small = CARS[c].seats < n; return (
+      <button key={c} className={'option ' + (c === t.car ? 'picked' : '')} disabled={small} onClick={() => onSave(c)}><div className="grow">{c === pick && <AiPick />}<b>{CARS[c].name}</b><p>Seats {CARS[c].seats}, plus the driver</p></div><div className="right">{small ? `Too small for ${n}` : c === t.car ? 'Your pick' : <Delta value={costs({ ...t, car: c }).each - now} />}</div></button>) })}</div>
+    <PriceNow t={t} /><p className="hint">Sample prices. The car is arranged when you arrive.</p>
+  </Sheet>
 }
 
 // ---------- 7. Review and book ----------
