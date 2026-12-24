@@ -25,11 +25,6 @@ const hours = (mins: number) => (mins >= 60 ? `${Math.round(mins / 6) / 10} hr` 
 const Toggle = ({ on, name, disabled, onClick }: { on: boolean; name: string; disabled?: boolean; onClick: () => void }) =>
   <button className={'keep ' + (on ? 'on' : '')} aria-pressed={on} aria-label={`${on ? 'Remove' : 'Add'} ${name}`} disabled={disabled} onClick={onClick}>{on ? <><X size={15} /> Remove</> : <><Plus size={15} /> Add</>}</button>
 
-/** How much three days can hold, against how much is chosen. */
-function Fit({ t }: { t: Trip }) {
-  const row = (label: string, n: number, max: number) => <div className={n > max ? 'over' : ''}><span>{label}</span><i>{Array.from({ length: Math.max(n, max) }, (_, i) => <s key={i} className={i < n ? (i < max ? 'on' : 'extra') : ''} />)}</i><b>{n} of {max}</b></div>
-  return <div className="fit" aria-live="polite">{row('Places', t.places.length, FITS.places)}{row('Food stops', t.eats.length, FITS.eats)}</div>
-}
 const overBy = (t: Trip) => Math.max(0, t.places.length - FITS.places) + Math.max(0, t.eats.length - FITS.eats)
 
 function PlaceCard({ t, id }: { t: Trip; id: PlaceId }) {
@@ -111,7 +106,7 @@ export function Places({ failNext, onFailed }: { failNext: boolean; onFailed: ()
         </>}
       </div>
       {failed && <div className="dock"><button className="btn" onClick={retry}><RefreshCw size={16} /> Try again</button></div>}
-      {ready && <div className="dock"><Fit t={t} />{none ? <p className="err">Add at least one place to make a plan.</p> : more > 0 && <p className="err">That's {more} more than fits comfortably. Remove {more === 1 ? 'one' : 'some'}, or keep them and have fuller days.</p>}
+      {ready && <div className="dock">{none ? <p className="err">Add at least one place to make a plan.</p> : more > 0 && <p className="err" role="status">That's {more} more than fits comfortably. Remove {more === 1 ? 'one' : 'some'}, or keep them and have fuller days.</p>}
         <button className="btn" disabled={none} onClick={() => go('route')}>{more > 0 ? 'Keep them all and see my days' : 'See my itinerary'}</button></div>}
     </div>
   )
